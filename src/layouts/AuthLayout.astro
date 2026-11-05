@@ -1,0 +1,38 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+  subtitle?: string;
+}
+
+const { title, subtitle } = Astro.props;
+---
+
+<BaseLayout title={`${title} - ContaSys`}>
+  <div class="min-h-screen flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-50 via-slate-100 to-blue-50/30">
+    <div class="w-full max-w-md">
+      <!-- Brand Header -->
+      <div class="text-center mb-8">
+        <a href="/" class="inline-flex items-center gap-3 group">
+          <div class="h-12 w-12 rounded-xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-2xl shadow-md shadow-blue-500/20 group-hover:bg-blue-700 transition">
+            C
+          </div>
+          <span class="text-2xl font-black tracking-tight text-slate-900">ContaSys</span>
+        </a>
+        <h2 class="mt-6 text-2xl font-bold tracking-tight text-slate-900">{title}</h2>
+        {subtitle && <p class="mt-2 text-sm text-slate-600">{subtitle}</p>}
+      </div>
+
+      <!-- Card Container -->
+      <div class="bg-white py-8 px-6 sm:px-10 shadow-xl shadow-slate-200/60 rounded-2xl border border-slate-200/80">
+        <slot />
+      </div>
+
+      <!-- Footer Info -->
+      <p class="mt-6 text-center text-xs text-slate-500">
+        &copy; {new Date().getFullYear()} ContaSys. Sistema Contable Seguro con Supabase RLS.
+      </p>
+    </div>
+  </div>
+</BaseLayout>

@@ -201,7 +201,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Crear script SQL con tablas: `roles`, `perfiles`, `menus`, `menu_roles`, `empresas`, `plan_cuentas`.
   - Configurar triggers de sincronización para nuevos usuarios en `auth.users`.
   - Definir políticas de seguridad RLS (*Row Level Security*) y datos semilla iniciales.
-- [ ] **Paso 3: Módulo de Autenticación & Layout Base**
+- [x] **Paso 3: Módulo de Autenticación & Layout Base**
   - Implementar cliente Supabase SSR para Astro.
   - Implementar formulario de **Registro** y formulario de **Login**.
   - Configurar manejo de sesión mediante cookies y endpoints de autenticación (`/api/auth/*`).
