@@ -2,8 +2,11 @@ import { createServerClient, parseCookieHeader } from '@supabase/ssr';
 import type { AstroCookies } from 'astro';
 
 export const createSupabaseServerClient = (request: Request, cookies: AstroCookies) => {
-  const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL || '';
-  const supabaseAnonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY || '';
+  let supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL || process.env.PUBLIC_SUPABASE_URL || '').trim();
+  const supabaseAnonKey = (import.meta.env.PUBLIC_SUPABASE_ANON_KEY || process.env.PUBLIC_SUPABASE_ANON_KEY || '').trim();
+
+  // Sanitizar URL: remover /rest/v1 o trailing slashes si fueron copiados de la consola
+  supabaseUrl = supabaseUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
