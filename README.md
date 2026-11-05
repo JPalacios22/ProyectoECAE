@@ -209,7 +209,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Configurar `middleware.ts` para proteger rutas privadas y validar roles.
   - Implementar el layout principal (`DashboardLayout`) con renderizado de navegación según rol.
   - Implementar formulario CRUD para la administración de **Menús y Permisos**.
-- [ ] **Paso 5: Módulo CRUD de Empresa**
+- [x] **Paso 5: Módulo CRUD de Empresa**
   - Diseñar interfaz para listado de empresas con estados y buscador.
   - Implementar formulario modal/página para Crear, Actualizar y Eliminar (baja lógica) empresas.
   - Implementar selector de empresa activa en la sesión.
