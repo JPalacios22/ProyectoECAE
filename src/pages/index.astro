@@ -1,12 +1,24 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { createSupabaseServerClient } from '../lib/supabase/server';
+
+const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
+const { data: { user } } = await supabase.auth.getUser();
+
+// Si el usuario ya está autenticado, podemos redirigirlo directamente o mostrar su acceso directo
+let perfil = null;
+if (user) {
+  const { data } = await supabase.from('perfiles').select('full_name, rol:roles(nombre)').eq('id', user.id).single();
+  perfil = data;
+}
 ---
 
 <BaseLayout title="ContaSys - Sistema Contable Básico">
-  <div class="min-h-screen flex flex-col justify-between p-6 sm:p-12">
-    <header class="max-w-5xl mx-auto w-full flex items-center justify-between py-4 border-b border-slate-200">
+  <div class="min-h-screen flex flex-col justify-between p-6 sm:p-12 bg-gradient-to-b from-slate-50 via-white to-slate-100">
+    <!-- Header -->
+    <header class="max-w-6xl mx-auto w-full flex items-center justify-between py-4 border-b border-slate-200">
       <div class="flex items-center gap-3">
-        <div class="h-10 w-10 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xl shadow-sm">
+        <div class="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-blue-500/20">
           C
         </div>
         <div>
@@ -14,58 +26,116 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <p class="text-xs text-slate-500 font-medium">Sistema Contable Básico</p>
         </div>
       </div>
+
       <div class="flex items-center gap-3">
-        <a
-          href="/auth/login"
-          class="px-4 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
-        >
-          Iniciar Sesión
-        </a>
-        <a
-          href="/auth/register"
-          class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition"
-        >
-          Registrarse
-        </a>
+        {user ? (
+          <div class="flex items-center gap-3">
+            <span class="text-xs font-semibold text-slate-600 hidden sm:inline">
+              Hola, {perfil?.full_name || user.email}
+            </span>
+            <a
+              href="/dashboard"
+              class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+            >
+              Ir al Dashboard &rarr;
+            </a>
+          </div>
+        ) : (
+          <div class="flex items-center gap-2">
+            <a
+              href="/auth/login"
+              class="px-4 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition"
+            >
+              Iniciar Sesión
+            </a>
+            <a
+              href="/auth/register"
+              class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+            >
+              Registrarse
+            </a>
+          </div>
+        )}
       </div>
     </header>
 
+    <!-- Main Hero -->
     <main class="max-w-4xl mx-auto w-full my-auto py-12 text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold uppercase tracking-wider mb-6">
+      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold uppercase tracking-wider mb-6 shadow-2xs">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        Paso 1: Entorno Inicializado con Éxito
+        Sistema Contable 100% Operativo y Modular
       </div>
 
-      <h2 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 mb-4">
-        Arquitectura Base <span class="text-blue-600">Astro SSR</span> & <span class="text-emerald-600">Supabase</span>
+      <h2 class="text-4xl sm:text-5xl font-black tracking-tight text-slate-900 mb-4">
+        Gestión Contable <span class="text-blue-600">Astro SSR</span> & <span class="text-emerald-600">Supabase</span>
       </h2>
 
-      <p class="text-lg text-slate-600 max-w-2xl mx-auto mb-8">
-        El entorno de desarrollo está configurado con Server-Side Rendering, Tailwind CSS, TypeScript y clientes seguros de autenticación listos para la integración de los módulos contables.
+      <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto mb-8 leading-relaxed">
+        Plataforma contable con control de acceso por roles (RBAC), multi-empresa, plan único de cuentas jerárquico y menú dinámico configurable.
       </p>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left max-w-3xl mx-auto">
-        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
-          <div class="text-blue-600 font-semibold text-sm mb-1">Tecnología</div>
-          <div class="text-slate-900 font-bold text-base mb-2">Astro 7 (SSR Mode)</div>
-          <p class="text-xs text-slate-500">Renderizado en servidor con adaptador Node standalone y soporte completo de cookies HttpOnly.</p>
+      <div class="flex flex-wrap items-center justify-center gap-3 mb-12">
+        {user ? (
+          <a
+            href="/dashboard"
+            class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition"
+          >
+            Abrir Panel Contable
+          </a>
+        ) : (
+          <>
+            <a
+              href="/auth/login"
+              class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition"
+            >
+              Iniciar Sesión
+            </a>
+            <a
+              href="/auth/register"
+              class="px-6 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-sm shadow-2xs transition"
+            >
+              Crear Nueva Cuenta
+            </a>
+          </>
+        )}
+      </div>
+
+      <!-- Grid de Módulos Requeridos -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm mb-3">
+            1
+          </div>
+          <h3 class="text-sm font-bold text-slate-900 mb-1">Auth & RBAC</h3>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            Login, Registro y Middleware con roles de Administrador, Contador y Auxiliar protegidos con RLS en PostgreSQL.
+          </p>
         </div>
 
-        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
-          <div class="text-emerald-600 font-semibold text-sm mb-1">Persistencia</div>
-          <div class="text-slate-900 font-bold text-base mb-2">Supabase PostgreSQL</div>
-          <p class="text-xs text-slate-500">Seguridad a nivel de filas (RLS), autenticación de usuarios y soporte para multi-empresa.</p>
+        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm mb-3">
+            2
+          </div>
+          <h3 class="text-sm font-bold text-slate-900 mb-1">CRUD de Empresa</h3>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            Multi-empresa con RUC/NIT, datos fiscales, moneda base y selector de contexto activo para trabajo contable.
+          </p>
         </div>
 
-        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
-          <div class="text-indigo-600 font-semibold text-sm mb-1">Control de Acceso</div>
-          <div class="text-slate-900 font-bold text-base mb-2">RBAC & Menú Dinámico</div>
-          <p class="text-xs text-slate-500">Roles configurables (Admin, Contador, Auxiliar) y permisos dinámicos de navegación.</p>
+        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-sm mb-3">
+            3
+          </div>
+          <h3 class="text-sm font-bold text-slate-900 mb-1">Plan de Cuentas (PUC)</h3>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            Árbol jerárquico contable de 5 niveles, control de cuentas imputables vs de acumulación y protección sin huérfanas.
+          </p>
         </div>
       </div>
     </main>
 
-    <footer class="max-w-5xl mx-auto w-full py-6 border-t border-slate-200 text-center text-xs text-slate-400">
+    <!-- Footer -->
+    <footer class="max-w-6xl mx-auto w-full py-6 border-t border-slate-200 text-center text-xs text-slate-400">
       ContaSys &copy; {new Date().getFullYear()} - Sistema Contable Básico | Construido paso a paso de forma modular
     </footer>
   </div>

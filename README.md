@@ -217,7 +217,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Diseñar vista jerárquica del catálogo de cuentas contables.
   - Implementar formulario de alta y edición con validación de niveles y jerarquías.
   - Implementar validación de eliminación segura (sin subcuentas huérfanas).
-- [ ] **Paso 7: Pruebas de Integración, Pulido & Verificación Final**
+- [x] **Paso 7: Pruebas de Integración, Pulido & Verificación Final**
   - Validación completa del flujo de cada rol.
   - Verificación de políticas RLS y seguridad de endpoints.
 
