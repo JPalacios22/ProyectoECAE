@@ -1,0 +1,72 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="ContaSys - Sistema Contable Básico">
+  <div class="min-h-screen flex flex-col justify-between p-6 sm:p-12">
+    <header class="max-w-5xl mx-auto w-full flex items-center justify-between py-4 border-b border-slate-200">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xl shadow-sm">
+          C
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-slate-900">ContaSys</h1>
+          <p class="text-xs text-slate-500 font-medium">Sistema Contable Básico</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <a
+          href="/auth/login"
+          class="px-4 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+        >
+          Iniciar Sesión
+        </a>
+        <a
+          href="/auth/register"
+          class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition"
+        >
+          Registrarse
+        </a>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto w-full my-auto py-12 text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold uppercase tracking-wider mb-6">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        Paso 1: Entorno Inicializado con Éxito
+      </div>
+
+      <h2 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 mb-4">
+        Arquitectura Base <span class="text-blue-600">Astro SSR</span> & <span class="text-emerald-600">Supabase</span>
+      </h2>
+
+      <p class="text-lg text-slate-600 max-w-2xl mx-auto mb-8">
+        El entorno de desarrollo está configurado con Server-Side Rendering, Tailwind CSS, TypeScript y clientes seguros de autenticación listos para la integración de los módulos contables.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left max-w-3xl mx-auto">
+        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-blue-600 font-semibold text-sm mb-1">Tecnología</div>
+          <div class="text-slate-900 font-bold text-base mb-2">Astro 7 (SSR Mode)</div>
+          <p class="text-xs text-slate-500">Renderizado en servidor con adaptador Node standalone y soporte completo de cookies HttpOnly.</p>
+        </div>
+
+        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-emerald-600 font-semibold text-sm mb-1">Persistencia</div>
+          <div class="text-slate-900 font-bold text-base mb-2">Supabase PostgreSQL</div>
+          <p class="text-xs text-slate-500">Seguridad a nivel de filas (RLS), autenticación de usuarios y soporte para multi-empresa.</p>
+        </div>
+
+        <div class="p-5 bg-white rounded-xl border border-slate-200 shadow-xs">
+          <div class="text-indigo-600 font-semibold text-sm mb-1">Control de Acceso</div>
+          <div class="text-slate-900 font-bold text-base mb-2">RBAC & Menú Dinámico</div>
+          <p class="text-xs text-slate-500">Roles configurables (Admin, Contador, Auxiliar) y permisos dinámicos de navegación.</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="max-w-5xl mx-auto w-full py-6 border-t border-slate-200 text-center text-xs text-slate-400">
+      ContaSys &copy; {new Date().getFullYear()} - Sistema Contable Básico | Construido paso a paso de forma modular
+    </footer>
+  </div>
+</BaseLayout>
