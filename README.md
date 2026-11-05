@@ -197,7 +197,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Inicializar proyecto Astro con soporte SSR y TypeScript.
   - Instalar dependencias esenciales (`@astrojs/node`, `@supabase/supabase-js`, `@supabase/ssr`, `tailwindcss`, `zod`).
   - Configurar `.env.example` y variables de entorno.
-- [ ] **Paso 2: Arquitectura de Base de Datos en Supabase**
+- [x] **Paso 2: Arquitectura de Base de Datos en Supabase**
   - Crear script SQL con tablas: `roles`, `perfiles`, `menus`, `menu_roles`, `empresas`, `plan_cuentas`.
   - Configurar triggers de sincronización para nuevos usuarios en `auth.users`.
   - Definir políticas de seguridad RLS (*Row Level Security*) y datos semilla iniciales.
