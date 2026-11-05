@@ -1,0 +1,168 @@
+---
+import DashboardLayout from '../../layouts/DashboardLayout.astro';
+import Icon from '../../components/ui/Icon.astro';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+import type { Rol } from '../../lib/types/database';
+
+const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
+
+// Consultar roles y perfiles
+const [{ data: rolesData }, { data: perfilesData }] = await Promise.all([
+  supabase.from('roles').select('*').order('created_at', { ascending: true }),
+  supabase.from('perfiles').select('id, full_name, email, rol_id, activo, created_at, rol:roles(id, nombre)').order('created_at', { ascending: false })
+]);
+
+const roles: Rol[] = (rolesData as any) || [];
+const perfiles = perfilesData || [];
+---
+
+<DashboardLayout title="Control de Acceso y Roles (RBAC)">
+  <div class="mb-6">
+    <h2 class="text-xl font-bold text-slate-900 tracking-tight">Matriz de Roles y Usuarios</h2>
+    <p class="text-sm text-slate-500">Administra los roles del sistema contable y controla qué permisos tiene cada usuario.</p>
+  </div>
+
+  <div id="pageAlert" class="hidden mb-6 p-4 rounded-xl text-sm border"></div>
+
+  <!-- TARJETAS DE ROLES -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+    {roles.map((r) => (
+      <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+              {r.nombre}
+            </span>
+            <Icon name="shield-check" class="w-5 h-5 text-slate-400" />
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed mb-4">
+            {r.descripcion || 'Sin descripción configurada.'}
+          </p>
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+          <span>ID de Rol:</span>
+          <span class="font-mono text-[10px]">{r.id.substring(0, 8)}...</span>
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <!-- TABLA DE USUARIOS Y ASIGNACIÓN DE ROLES -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h3 class="font-bold text-slate-900 text-base">Usuarios Registrados y Permisos Activos</h3>
+      <span class="text-xs text-slate-400">{perfiles.length} usuario(s) registrados</span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm text-slate-600">
+        <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-700 tracking-wider">
+          <tr>
+            <th class="px-6 py-4">Usuario</th>
+            <th class="px-6 py-4">Email</th>
+            <th class="px-6 py-4">Rol Asignado</th>
+            <th class="px-6 py-4">Estado</th>
+            <th class="px-6 py-4 text-right">Acción</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {perfiles.map((p: any) => (
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="px-6 py-4">
+                <div class="flex items-center gap-3">
+                  <div class="h-8 w-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs">
+                    {p.full_name ? p.full_name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                  <span class="font-semibold text-slate-900">{p.full_name}</span>
+                </div>
+              </td>
+              <td class="px-6 py-4 font-mono text-xs text-slate-600">{p.email}</td>
+              <td class="px-6 py-4">
+                <select
+                  class="roleSelect text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  data-user-id={p.id}
+                >
+                  {roles.map((r) => (
+                    <option value={r.id} selected={p.rol_id === r.id}>
+                      {r.nombre}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td class="px-6 py-4">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    class="statusToggle w-4 h-4 rounded text-blue-600"
+                    data-user-id={p.id}
+                    checked={p.activo}
+                  />
+                  <span class="text-xs font-semibold text-slate-700">
+                    {p.activo ? 'Activo' : 'Inactivo'}
+                  </span>
+                </label>
+              </td>
+              <td class="px-6 py-4 text-right">
+                <button
+                  type="button"
+                  class="saveUserBtn px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition cursor-pointer"
+                  data-user-id={p.id}
+                >
+                  Actualizar
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</DashboardLayout>
+
+<script>
+  const pageAlert = document.getElementById('pageAlert') as HTMLDivElement;
+
+  function showAlert(message: string, type: 'error' | 'success') {
+    pageAlert.classList.remove('hidden', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+    if (type === 'error') {
+      pageAlert.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+    } else {
+      pageAlert.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+    }
+    pageAlert.textContent = message;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  document.querySelectorAll('.saveUserBtn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const userId = btn.getAttribute('data-user-id');
+      const row = btn.closest('tr');
+      if (!row || !userId) return;
+
+      const roleSelect = row.querySelector('.roleSelect') as HTMLSelectElement;
+      const statusToggle = row.querySelector('.statusToggle') as HTMLInputElement;
+
+      const rolId = roleSelect.value;
+      const activo = statusToggle.checked;
+
+      try {
+        const response = await fetch('/api/roles/users', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, rolId, activo })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          showAlert(data.error || 'Error al actualizar permisos', 'error');
+          return;
+        }
+
+        showAlert('Permisos y rol actualizados con éxito.', 'success');
+      } catch (err) {
+        showAlert('Error de conexión', 'error');
+      }
+    });
+  });
+</script>

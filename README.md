@@ -205,7 +205,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Implementar cliente Supabase SSR para Astro.
   - Implementar formulario de **Registro** y formulario de **Login**.
   - Configurar manejo de sesión mediante cookies y endpoints de autenticación (`/api/auth/*`).
-- [ ] **Paso 4: Middleware de Acceso, Roles & Menú Dinámico**
+- [x] **Paso 4: Middleware de Acceso, Roles & Menú Dinámico**
   - Configurar `middleware.ts` para proteger rutas privadas y validar roles.
   - Implementar el layout principal (`DashboardLayout`) con renderizado de navegación según rol.
   - Implementar formulario CRUD para la administración de **Menús y Permisos**.

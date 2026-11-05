@@ -1,0 +1,143 @@
+---
+import DashboardLayout from '../../layouts/DashboardLayout.astro';
+import Icon from '../../components/ui/Icon.astro';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+
+const { perfil, rolNombre } = Astro.locals;
+const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
+
+// Consultar métricas del sistema
+const [
+  { count: empresasCount },
+  { count: cuentasCount },
+  { count: menusCount }
+] = await Promise.all([
+  supabase.from('empresas').select('*', { count: 'exact', head: true }),
+  supabase.from('plan_cuentas').select('*', { count: 'exact', head: true }),
+  supabase.from('menus').select('*', { count: 'exact', head: true }).eq('activo', true)
+]);
+
+const rolDescriptions: Record<string, string> = {
+  Administrador: 'Tienes acceso total al sistema contable: administración de empresas, catálogo de cuentas, configuración de menús y asignación de roles.',
+  Contador: 'Puedes registrar y actualizar empresas, gestionar el catálogo de cuentas contables y realizar consultas financieras.',
+  Auxiliar: 'Puedes consultar el plan de cuentas contables y operar dentro de las funciones asignadas para asistencia operativa.'
+};
+---
+
+<DashboardLayout title="Panel Principal">
+  <!-- Tarjeta de Bienvenida -->
+  <div class="bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 rounded-2xl p-6 sm:p-8 text-white shadow-lg mb-8 relative overflow-hidden">
+    <div class="relative z-10">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold uppercase tracking-wider mb-4">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Sistema Operativo en Línea
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
+        ¡Bienvenido, {perfil?.full_name}!
+      </h2>
+      <p class="text-blue-100 max-w-2xl text-sm sm:text-base leading-relaxed">
+        {rolDescriptions[rolNombre || ''] || 'Has ingresado al sistema contable ContaSys.'}
+      </p>
+    </div>
+  </div>
+
+  <!-- Tarjetas de Métricas -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
+      <div class="h-14 w-14 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+        <Icon name="building-2" class="w-7 h-7" />
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Empresas</p>
+        <p class="text-2xl font-black text-slate-900 mt-1">{empresasCount || 0}</p>
+        <a href="/empresas" class="text-xs font-semibold text-blue-600 hover:text-blue-700 mt-1 inline-block">
+          Gestionar empresas &rarr;
+        </a>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
+      <div class="h-14 w-14 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <Icon name="book-open" class="w-7 h-7" />
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Plan de Cuentas</p>
+        <p class="text-2xl font-black text-slate-900 mt-1">{cuentasCount || 0}</p>
+        <a href="/plan-cuentas" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 mt-1 inline-block">
+          Ver catálogo PUC &rarr;
+        </a>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
+      <div class="h-14 w-14 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+        <Icon name="menu" class="w-7 h-7" />
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Módulos Activos</p>
+        <p class="text-2xl font-black text-slate-900 mt-1">{menusCount || 0}</p>
+        {rolNombre === 'Administrador' ? (
+          <a href="/configuracion/menus" class="text-xs font-semibold text-purple-600 hover:text-purple-700 mt-1 inline-block">
+            Administrar menús &rarr;
+          </a>
+        ) : (
+          <span class="text-xs text-slate-400 mt-1 inline-block">Menú dinámico filtrado</span>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <!-- Accesos Directos según Rol -->
+  <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
+    <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+      <Icon name="shield-check" class="w-5 h-5 text-blue-600" />
+      Acciones Rápidas Disponibles para tu Rol ({rolNombre})
+    </h3>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <a
+        href="/empresas"
+        class="p-4 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/30 transition group flex flex-col justify-between"
+      >
+        <div>
+          <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-blue-600 mb-1">
+            <Icon name="building-2" class="w-4 h-4 text-slate-500 group-hover:text-blue-600" />
+            Catálogo de Empresas
+          </div>
+          <p class="text-xs text-slate-500">Registrar, editar y consultar empresas activas para gestión contable.</p>
+        </div>
+        <span class="text-xs font-bold text-blue-600 mt-3 inline-block">Acceder &rarr;</span>
+      </a>
+
+      <a
+        href="/plan-cuentas"
+        class="p-4 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/30 transition group flex flex-col justify-between"
+      >
+        <div>
+          <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-emerald-600 mb-1">
+            <Icon name="book-open" class="w-4 h-4 text-slate-500 group-hover:text-emerald-600" />
+            Plan Único de Cuentas (PUC)
+          </div>
+          <p class="text-xs text-slate-500">Administrar el árbol jerárquico de cuentas: Activo, Pasivo, Patrimonio e Ingresos.</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-600 mt-3 inline-block">Acceder &rarr;</span>
+      </a>
+
+      {rolNombre === 'Administrador' && (
+        <a
+          href="/configuracion/menus"
+          class="p-4 rounded-xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/30 transition group flex flex-col justify-between"
+        >
+          <div>
+            <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-purple-600 mb-1">
+              <Icon name="menu" class="w-4 h-4 text-slate-500 group-hover:text-purple-600" />
+              Gestión Dinámica de Menú
+            </div>
+            <p class="text-xs text-slate-500">Crear, actualizar y asignar permisos de rutas y roles a la barra de navegación.</p>
+          </div>
+          <span class="text-xs font-bold text-purple-600 mt-3 inline-block">Acceder &rarr;</span>
+        </a>
+      )}
+    </div>
+  </div>
+</DashboardLayout>

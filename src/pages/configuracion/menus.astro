@@ -1,0 +1,433 @@
+---
+import DashboardLayout from '../../layouts/DashboardLayout.astro';
+import Icon from '../../components/ui/Icon.astro';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+import type { Rol } from '../../lib/types/database';
+
+const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
+
+// 1. Cargar roles disponibles en el sistema
+const { data: rolesData } = await supabase.from('roles').select('id, nombre, descripcion').order('nombre');
+const roles: Rol[] = (rolesData as any) || [];
+
+// 2. Cargar menús existentes y sus roles asignados
+const { data: rawMenus } = await supabase
+  .from('menus')
+  .select(`
+    id,
+    titulo,
+    ruta,
+    icono,
+    orden,
+    activo,
+    menu_roles (
+      rol_id,
+      roles ( id, nombre )
+    )
+  `)
+  .order('orden', { ascending: true });
+
+const menus = (rawMenus || []).map((m: any) => ({
+  id: m.id,
+  titulo: m.titulo,
+  ruta: m.ruta,
+  icono: m.icono,
+  orden: m.orden,
+  activo: m.activo,
+  roles: (m.menu_roles || []).map((mr: any) => ({
+    id: mr.rol_id,
+    nombre: mr.roles?.nombre
+  }))
+}));
+---
+
+<DashboardLayout title="Gestión de Menú (CRUD)">
+  <!-- Encabezado y Botón de Creación -->
+  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+    <div>
+      <h2 class="text-xl font-bold text-slate-900 tracking-tight">Opciones del Menú de Navegación</h2>
+      <p class="text-sm text-slate-500">Configura la visibilidad y permisos de acceso para cada rol en la plataforma.</p>
+    </div>
+
+    <button
+      type="button"
+      id="openCreateModalBtn"
+      class="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition cursor-pointer"
+    >
+      <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+      </svg>
+      Nuevo Menú
+    </button>
+  </div>
+
+  <!-- Alerta de Notificación -->
+  <div id="pageAlert" class="hidden mb-6 p-4 rounded-xl text-sm border"></div>
+
+  <!-- TABLA DE LISTADO (SELECT) -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm text-slate-600">
+        <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-700 tracking-wider">
+          <tr>
+            <th class="px-6 py-4">Orden</th>
+            <th class="px-6 py-4">Título</th>
+            <th class="px-6 py-4">Ruta</th>
+            <th class="px-6 py-4">Icono</th>
+            <th class="px-6 py-4">Roles con Acceso</th>
+            <th class="px-6 py-4">Estado</th>
+            <th class="px-6 py-4 text-right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {menus.length === 0 ? (
+            <tr>
+              <td colspan="7" class="px-6 py-8 text-center text-slate-400">
+                No hay opciones de menú configuradas aún.
+              </td>
+            </tr>
+          ) : (
+            menus.map((item) => (
+              <tr class="hover:bg-slate-50/80 transition">
+                <td class="px-6 py-4 font-mono font-bold text-slate-900">{item.orden}</td>
+                <td class="px-6 py-4 font-semibold text-slate-900">{item.titulo}</td>
+                <td class="px-6 py-4 font-mono text-xs text-blue-600">{item.ruta}</td>
+                <td class="px-6 py-4">
+                  <div class="inline-flex items-center gap-2 px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-mono">
+                    <Icon name={item.icono} class="w-4 h-4 text-slate-600" />
+                    <span>{item.icono}</span>
+                  </div>
+                </td>
+                <td class="px-6 py-4">
+                  <div class="flex flex-wrap gap-1.5">
+                    {item.roles.map((r: any) => (
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        {r.nombre}
+                      </span>
+                    ))}
+                    {item.roles.length === 0 && (
+                      <span class="text-xs text-rose-500 italic">Ningún rol</span>
+                    )}
+                  </div>
+                </td>
+                <td class="px-6 py-4">
+                  {item.activo ? (
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      Activo
+                    </span>
+                  ) : (
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                      <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                      Inactivo
+                    </span>
+                  )}
+                </td>
+                <td class="px-6 py-4 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      class="editMenuBtn px-3 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition cursor-pointer"
+                      data-menu={JSON.stringify(item)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      class="deleteMenuBtn px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                      data-id={item.id}
+                      data-titulo={item.titulo}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR MENÚ (INSERT / UPDATE) -->
+  <div id="menuModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+        <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Crear Opción de Menú</h3>
+        <button type="button" id="closeModalBtn" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="menuForm" class="space-y-4">
+        <input type="hidden" id="menuId" name="menuId" value="" />
+
+        <div>
+          <label for="titulo" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Título del Menú
+          </label>
+          <input
+            type="text"
+            id="titulo"
+            name="titulo"
+            required
+            placeholder="Ej: Facturación"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="ruta" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              Ruta (URL)
+            </label>
+            <input
+              type="text"
+              id="ruta"
+              name="ruta"
+              required
+              placeholder="/facturacion"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none font-mono"
+            />
+          </div>
+
+          <div>
+            <label for="icono" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              Icono
+            </label>
+            <select
+              id="icono"
+              name="icono"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
+            >
+              <option value="layout-dashboard">layout-dashboard (Dashboard)</option>
+              <option value="building-2">building-2 (Empresas)</option>
+              <option value="book-open">book-open (Catálogo/PUC)</option>
+              <option value="menu">menu (Menú)</option>
+              <option value="shield-check">shield-check (Roles/Seguridad)</option>
+              <option value="folder">folder (Carpeta)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="orden" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              Posición / Orden
+            </label>
+            <input
+              type="number"
+              id="orden"
+              name="orden"
+              required
+              min="0"
+              value="1"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none font-mono"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              Estado
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer pt-1">
+              <input type="checkbox" id="activo" name="activo" checked class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
+              <span class="text-sm font-medium text-slate-700">Activo en navegación</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- SELECCIÓN DE ROLES PERMITIDOS -->
+        <div class="pt-2">
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+            Roles con Autorización de Acceso
+          </label>
+          <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+            {roles.map((r) => (
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="rolesPermitidos"
+                  value={r.id}
+                  class="roleCheckbox w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span class="text-sm font-semibold text-slate-800">{r.nombre}</span>
+                <span class="text-xs text-slate-400">({r.descripcion || 'Sin descripción'})</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+          <button
+            type="button"
+            id="cancelModalBtn"
+            class="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            id="saveMenuBtn"
+            class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition cursor-pointer"
+          >
+            Guardar Menú
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</DashboardLayout>
+
+<script>
+  const pageAlert = document.getElementById('pageAlert') as HTMLDivElement;
+  const menuModal = document.getElementById('menuModal') as HTMLDivElement;
+  const openCreateModalBtn = document.getElementById('openCreateModalBtn') as HTMLButtonElement;
+  const closeModalBtn = document.getElementById('closeModalBtn') as HTMLButtonElement;
+  const cancelModalBtn = document.getElementById('cancelModalBtn') as HTMLButtonElement;
+  const menuForm = document.getElementById('menuForm') as HTMLFormElement;
+  const modalTitle = document.getElementById('modalTitle') as HTMLHeadingElement;
+  const menuIdInput = document.getElementById('menuId') as HTMLInputElement;
+  const tituloInput = document.getElementById('titulo') as HTMLInputElement;
+  const rutaInput = document.getElementById('ruta') as HTMLInputElement;
+  const iconoInput = document.getElementById('icono') as HTMLSelectElement;
+  const ordenInput = document.getElementById('orden') as HTMLInputElement;
+  const activoInput = document.getElementById('activo') as HTMLInputElement;
+  const roleCheckboxes = document.querySelectorAll('.roleCheckbox') as NodeListOf<HTMLInputElement>;
+
+  function showAlert(message: string, type: 'error' | 'success') {
+    pageAlert.classList.remove('hidden', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+    if (type === 'error') {
+      pageAlert.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+    } else {
+      pageAlert.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+    }
+    pageAlert.textContent = message;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openCreateModal() {
+    menuForm.reset();
+    menuIdInput.value = '';
+    activoInput.checked = true;
+    modalTitle.textContent = 'Crear Opción de Menú';
+    roleCheckboxes.forEach((cb) => (cb.checked = false));
+    menuModal.classList.remove('hidden');
+  }
+
+  function openEditModal(menu: any) {
+    menuForm.reset();
+    menuIdInput.value = menu.id;
+    tituloInput.value = menu.titulo;
+    rutaInput.value = menu.ruta;
+    iconoInput.value = menu.icono;
+    ordenInput.value = menu.orden.toString();
+    activoInput.checked = menu.activo;
+    modalTitle.textContent = 'Editar Opción de Menú';
+
+    const assignedRoleIds = (menu.roles || []).map((r: any) => r.id);
+    roleCheckboxes.forEach((cb) => {
+      cb.checked = assignedRoleIds.includes(cb.value);
+    });
+
+    menuModal.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    menuModal.classList.add('hidden');
+  }
+
+  openCreateModalBtn?.addEventListener('click', openCreateModal);
+  closeModalBtn?.addEventListener('click', closeModal);
+  cancelModalBtn?.addEventListener('click', closeModal);
+
+  // Botones de Edición
+  document.querySelectorAll('.editMenuBtn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dataMenu = btn.getAttribute('data-menu');
+      if (dataMenu) {
+        openEditModal(JSON.parse(dataMenu));
+      }
+    });
+  });
+
+  // Botones de Eliminación (DELETE)
+  document.querySelectorAll('.deleteMenuBtn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const titulo = btn.getAttribute('data-titulo');
+
+      if (!confirm(`¿Estás seguro de eliminar el menú "${titulo}"? Esta acción no se puede deshacer.`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/menu/${id}`, {
+          method: 'DELETE'
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          showAlert(data.error || 'Error al eliminar el menú', 'error');
+          return;
+        }
+
+        showAlert('Menú eliminado correctamente. Recargando...', 'success');
+        setTimeout(() => window.location.reload(), 800);
+      } catch (err) {
+        showAlert('Error al procesar la eliminación', 'error');
+      }
+    });
+  });
+
+  // Enviar Formulario (INSERT o UPDATE)
+  menuForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const selectedRoles = Array.from(roleCheckboxes)
+      .filter((cb) => cb.checked)
+      .map((cb) => cb.value);
+
+    if (selectedRoles.length === 0) {
+      alert('Por favor selecciona al menos un rol permitido.');
+      return;
+    }
+
+    const isEdit = Boolean(menuIdInput.value);
+    const url = isEdit ? `/api/menu/${menuIdInput.value}` : '/api/menu';
+    const method = isEdit ? 'PUT' : 'POST';
+
+    const payload = {
+      titulo: tituloInput.value.trim(),
+      ruta: rutaInput.value.trim(),
+      icono: iconoInput.value,
+      orden: parseInt(ordenInput.value, 10),
+      activo: activoInput.checked,
+      rolesPermitidos: selectedRoles
+    };
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        showAlert(data.error || 'Ocurrió un error al guardar', 'error');
+        return;
+      }
+
+      closeModal();
+      showAlert(isEdit ? 'Menú actualizado con éxito.' : 'Menú creado con éxito.', 'success');
+      setTimeout(() => window.location.reload(), 800);
+    } catch (err) {
+      showAlert('Error de conexión al servidor', 'error');
+    }
+  });
+</script>
