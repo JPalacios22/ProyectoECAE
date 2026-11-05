@@ -213,7 +213,7 @@ Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado e
   - Diseñar interfaz para listado de empresas con estados y buscador.
   - Implementar formulario modal/página para Crear, Actualizar y Eliminar (baja lógica) empresas.
   - Implementar selector de empresa activa en la sesión.
-- [ ] **Paso 6: Módulo CRUD de Plan de Cuentas**
+- [x] **Paso 6: Módulo CRUD de Plan de Cuentas**
   - Diseñar vista jerárquica del catálogo de cuentas contables.
   - Implementar formulario de alta y edición con validación de niveles y jerarquías.
   - Implementar validación de eliminación segura (sin subcuentas huérfanas).
