@@ -193,7 +193,7 @@ proyecto-ecae/
 
 Para garantizar un desarrollo ordenado, libre de cortes de tokens y verificado en cada etapa, el proyecto se construirá bajo la siguiente secuencia estricta:
 
-- [ ] **Paso 1: Setup & Inicialización del Entorno**
+- [x] **Paso 1: Setup & Inicialización del Entorno**
   - Inicializar proyecto Astro con soporte SSR y TypeScript.
   - Instalar dependencias esenciales (`@astrojs/node`, `@supabase/supabase-js`, `@supabase/ssr`, `tailwindcss`, `zod`).
   - Configurar `.env.example` y variables de entorno.
