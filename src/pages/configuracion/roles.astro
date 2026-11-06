@@ -4,6 +4,7 @@ import Icon from '../../components/ui/Icon.astro';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 import type { Rol } from '../../lib/types/database';
 
+const { rolNombre } = Astro.locals;
 const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
 
 // Consultar roles y perfiles
@@ -14,37 +15,79 @@ const [{ data: rolesData }, { data: perfilesData }] = await Promise.all([
 
 const roles: Rol[] = (rolesData as any) || [];
 const perfiles = perfilesData || [];
+const isAdmin = rolNombre === 'Administrador';
 ---
 
 <DashboardLayout title="Control de Acceso y Roles (RBAC)">
-  <div class="mb-6">
-    <h2 class="text-xl font-bold text-slate-900 tracking-tight">Matriz de Roles y Usuarios</h2>
-    <p class="text-sm text-slate-500">Administra los roles del sistema contable y controla qué permisos tiene cada usuario.</p>
+  <!-- ENCABEZADO Y BOTÓN DE NUEVO ROL -->
+  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+    <div>
+      <h2 class="text-xl font-bold text-slate-900 tracking-tight">Matriz de Roles y Usuarios</h2>
+      <p class="text-sm text-slate-500">Crea nuevos roles personalizados, define sus descripciones y administra los permisos de cada usuario.</p>
+    </div>
+
+    {isAdmin && (
+      <button
+        type="button"
+        id="openCreateRoleBtn"
+        class="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition cursor-pointer"
+      >
+        <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        Nuevo Rol
+      </button>
+    )}
   </div>
 
   <div id="pageAlert" class="hidden mb-6 p-4 rounded-xl text-sm border"></div>
 
-  <!-- TARJETAS DE ROLES -->
+  <!-- TARJETAS DE ROLES (CRUD) -->
   <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-    {roles.map((r) => (
-      <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3">
-            <span class="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-              {r.nombre}
-            </span>
-            <Icon name="shield-check" class="w-5 h-5 text-slate-400" />
+    {roles.map((r) => {
+      const isSystemAdmin = r.nombre === 'Administrador';
+      return (
+        <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                {r.nombre}
+              </span>
+              <Icon name="shield-check" class="w-5 h-5 text-slate-400" />
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed mb-4">
+              {r.descripcion || 'Sin descripción configurada.'}
+            </p>
           </div>
-          <p class="text-xs text-slate-600 leading-relaxed mb-4">
-            {r.descripcion || 'Sin descripción configurada.'}
-          </p>
+
+          <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <span class="font-mono text-[10px] text-slate-400">{r.id.substring(0, 8)}...</span>
+
+            {isAdmin && (
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="editRoleBtn px-2.5 py-1 text-xs font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition cursor-pointer"
+                  data-role={JSON.stringify(r)}
+                >
+                  Editar
+                </button>
+                {!isSystemAdmin && (
+                  <button
+                    type="button"
+                    class="deleteRoleBtn px-2.5 py-1 text-xs font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                    data-id={r.id}
+                    data-nombre={r.nombre}
+                  >
+                    Eliminar
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-        <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-          <span>ID de Rol:</span>
-          <span class="font-mono text-[10px]">{r.id.substring(0, 8)}...</span>
-        </div>
-      </div>
-    ))}
+      );
+    })}
   </div>
 
   <!-- TABLA DE USUARIOS Y ASIGNACIÓN DE ROLES -->
@@ -117,10 +160,81 @@ const perfiles = perfilesData || [];
       </table>
     </div>
   </div>
+
+  <!-- MODAL: CREAR / EDITAR ROL (INSERT / UPDATE) -->
+  <div id="roleModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+        <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Crear Nuevo Rol</h3>
+        <button type="button" id="closeRoleModalBtn" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="roleForm" class="space-y-4">
+        <input type="hidden" id="roleId" name="roleId" value="" />
+
+        <div>
+          <label for="nombreInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Nombre del Rol <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="nombreInput"
+            name="nombre"
+            required
+            placeholder="Ej: Auditor, Supervisor, Tesorero"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
+          />
+        </div>
+
+        <div>
+          <label for="descripcionInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Descripción de Funciones
+          </label>
+          <textarea
+            id="descripcionInput"
+            name="descripcion"
+            rows="3"
+            placeholder="Describe las responsabilidades o alcance de este rol..."
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
+          ></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+          <button
+            type="button"
+            id="cancelRoleModalBtn"
+            class="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            id="saveRoleBtn"
+            class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition cursor-pointer"
+          >
+            Guardar Rol
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 </DashboardLayout>
 
 <script>
   const pageAlert = document.getElementById('pageAlert') as HTMLDivElement;
+  const roleModal = document.getElementById('roleModal') as HTMLDivElement;
+  const openCreateRoleBtn = document.getElementById('openCreateRoleBtn') as HTMLButtonElement;
+  const closeRoleModalBtn = document.getElementById('closeRoleModalBtn') as HTMLButtonElement;
+  const cancelRoleModalBtn = document.getElementById('cancelRoleModalBtn') as HTMLButtonElement;
+  const roleForm = document.getElementById('roleForm') as HTMLFormElement;
+  const modalTitle = document.getElementById('modalTitle') as HTMLHeadingElement;
+  const roleIdInput = document.getElementById('roleId') as HTMLInputElement;
+  const nombreInput = document.getElementById('nombreInput') as HTMLInputElement;
+  const descripcionInput = document.getElementById('descripcionInput') as HTMLTextAreaElement;
 
   function showAlert(message: string, type: 'error' | 'success') {
     pageAlert.classList.remove('hidden', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
@@ -133,6 +247,114 @@ const perfiles = perfilesData || [];
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function openCreateModal() {
+    roleForm.reset();
+    roleIdInput.value = '';
+    nombreInput.disabled = false;
+    modalTitle.textContent = 'Crear Nuevo Rol';
+    roleModal.classList.remove('hidden');
+  }
+
+  function openEditModal(role: any) {
+    roleForm.reset();
+    roleIdInput.value = role.id;
+    nombreInput.value = role.nombre;
+    descripcionInput.value = role.descripcion || '';
+    modalTitle.textContent = 'Editar Rol';
+
+    // Si es Administrador, no permitir renombrar
+    if (role.nombre === 'Administrador') {
+      nombreInput.disabled = true;
+    } else {
+      nombreInput.disabled = false;
+    }
+
+    roleModal.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    roleModal.classList.add('hidden');
+  }
+
+  openCreateRoleBtn?.addEventListener('click', openCreateModal);
+  closeRoleModalBtn?.addEventListener('click', closeModal);
+  cancelRoleModalBtn?.addEventListener('click', closeModal);
+
+  // Botón Editar Rol
+  document.querySelectorAll('.editRoleBtn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dataRole = btn.getAttribute('data-role');
+      if (dataRole) {
+        openEditModal(JSON.parse(dataRole));
+      }
+    });
+  });
+
+  // Botón Eliminar Rol
+  document.querySelectorAll('.deleteRoleBtn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const nombre = btn.getAttribute('data-nombre');
+
+      if (!confirm(`¿Estás seguro de eliminar el rol "${nombre}"?`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/roles/${id}`, {
+          method: 'DELETE'
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          showAlert(data.error || 'Error al eliminar rol', 'error');
+          return;
+        }
+
+        showAlert(data.message || 'Rol eliminado con éxito.', 'success');
+        setTimeout(() => window.location.reload(), 800);
+      } catch (err) {
+        showAlert('Error al procesar la solicitud', 'error');
+      }
+    });
+  });
+
+  // Guardar Rol (INSERT o UPDATE)
+  roleForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const isEdit = Boolean(roleIdInput.value);
+    const url = isEdit ? `/api/roles/${roleIdInput.value}` : '/api/roles';
+    const method = isEdit ? 'PUT' : 'POST';
+
+    const payload = {
+      nombre: nombreInput.value.trim(),
+      descripcion: descripcionInput.value.trim()
+    };
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        showAlert(data.error || 'Ocurrió un error al guardar', 'error');
+        return;
+      }
+
+      closeModal();
+      showAlert(isEdit ? 'Rol actualizado exitosamente.' : 'Rol creado exitosamente.', 'success');
+      setTimeout(() => window.location.reload(), 800);
+    } catch (err) {
+      showAlert('Error de conexión al servidor', 'error');
+    }
+  });
+
+  // Actualizar Rol y Estado de Usuario
   document.querySelectorAll('.saveUserBtn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const userId = btn.getAttribute('data-user-id');

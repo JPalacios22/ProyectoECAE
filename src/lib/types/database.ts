@@ -1,4 +1,4 @@
-export type RolNombre = 'Administrador' | 'Contador' | 'Auxiliar';
+export type RolNombre = 'Administrador' | 'Contador' | 'Auxiliar' | (string & {});
 
 export interface Rol {
   id: string;

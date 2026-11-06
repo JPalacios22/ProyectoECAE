@@ -2,6 +2,7 @@ import { loginSchema, registerSchema } from '../src/lib/validations/auth.ts';
 import { empresaSchema } from '../src/lib/validations/empresa.ts';
 import { planCuentaSchema } from '../src/lib/validations/planCuenta.ts';
 import { menuSchema } from '../src/lib/validations/menu.ts';
+import { rolSchema } from '../src/lib/validations/rol.ts';
 
 console.log('--- 🧪 INICIANDO PRUEBAS DE INTEGRACIÓN DE ESQUEMAS Y REGLAS DE NEGOCIO ---');
 
@@ -93,5 +94,17 @@ const validMenu = menuSchema.safeParse({
   rolesPermitidos: ['550e8400-e29b-41d4-a716-446655440000']
 });
 assert(validMenu.success, 'Menú dinámico con ruta y roles válidos es aceptado');
+
+// 5. Pruebas de Rol
+const validRol = rolSchema.safeParse({
+  nombre: 'Auditor Externo',
+  descripcion: 'Revisión y arqueo de cuentas y balances'
+});
+assert(validRol.success, 'Rol con nombre y descripción válidos es aceptado');
+
+const invalidRol = rolSchema.safeParse({
+  nombre: 'ab' // Muy corto (< 3)
+});
+assert(!invalidRol.success, 'Rol con nombre menor a 3 caracteres es rechazado');
 
 console.log(`\n🎉 RESULTADO FINAL: ${passedTests}/${totalTests} pruebas pasaron exitosamente.`);
