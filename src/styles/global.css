@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
 @layer base {
+  ::selection {
+    background-color: #2563eb;
+    color: #ffffff;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-800 antialiased font-sans;
+    @apply bg-slate-50 text-slate-900 antialiased font-sans;
   }
 }

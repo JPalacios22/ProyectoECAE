@@ -15,6 +15,11 @@ pnpm-debug.log*
 .env
 .env.production
 
+# agent tool artifacts
+.agent/
+.claude/
+.gemini/
+
 # OS metadata
 .DS_Store
 Thumbs.db

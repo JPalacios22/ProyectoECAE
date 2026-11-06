@@ -1,142 +1,362 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/ui/Icon.astro';
 import { createSupabaseServerClient } from '../lib/supabase/server';
 
 const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
 const { data: { user } } = await supabase.auth.getUser();
 
-// Si el usuario ya está autenticado, podemos redirigirlo directamente o mostrar su acceso directo
 let perfil = null;
+let rolNombre = null;
+
 if (user) {
-  const { data } = await supabase.from('perfiles').select('full_name, rol:roles(nombre)').eq('id', user.id).single();
+  const { data } = await supabase
+    .from('perfiles')
+    .select('full_name, rol:roles(nombre)')
+    .eq('id', user.id)
+    .single();
   perfil = data;
+  rolNombre = (data?.rol as any)?.nombre || 'Usuario';
 }
 ---
 
-<BaseLayout title="ContaSys - Sistema Contable Básico">
-  <div class="min-h-screen flex flex-col justify-between p-6 sm:p-12 bg-gradient-to-b from-slate-50 via-white to-slate-100">
-    <!-- Header -->
-    <header class="max-w-6xl mx-auto w-full flex items-center justify-between py-4 border-b border-slate-200">
-      <div class="flex items-center gap-3">
-        <div class="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-blue-500/20">
-          C
-        </div>
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-slate-900">ContaSys</h1>
-          <p class="text-xs text-slate-500 font-medium">Sistema Contable Básico</p>
-        </div>
-      </div>
+<BaseLayout title="ContaSys - Sistema de Gestión Contable y Financiera">
+  <div class="min-h-screen bg-[#fafafc] text-slate-900 flex flex-col justify-between selection:bg-blue-600 selection:text-white">
 
-      <div class="flex items-center gap-3">
-        {user ? (
-          <div class="flex items-center gap-3">
-            <span class="text-xs font-semibold text-slate-600 hidden sm:inline">
-              Hola, {perfil?.full_name || user.email}
-            </span>
-            <a
-              href="/dashboard"
-              class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
-            >
-              Ir al Dashboard &rarr;
-            </a>
+    <!-- BARRA DE NAVEGACIÓN SUPERIOR -->
+    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-all">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <!-- Logotipo y Nombre -->
+        <a href="/" class="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg">
+          <div class="h-9 w-9 rounded-xl bg-slate-900 flex items-center justify-center text-white font-extrabold text-base shadow-xs group-hover:bg-blue-600 transition-colors">
+            C
           </div>
-        ) : (
-          <div class="flex items-center gap-2">
-            <a
-              href="/auth/login"
-              class="px-4 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition"
-            >
-              Iniciar Sesión
-            </a>
-            <a
-              href="/auth/register"
-              class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
-            >
-              Registrarse
-            </a>
+          <div class="flex flex-col">
+            <span class="text-base font-bold tracking-tight text-slate-900 leading-none">ContaSys</span>
+            <span class="text-[10px] font-medium text-slate-500 uppercase tracking-widest mt-0.5">Gestión Contable</span>
           </div>
-        )}
+        </a>
+
+        <!-- Enlaces Rápidos de Navegación -->
+        <nav class="hidden md:flex items-center gap-8 text-xs font-semibold text-slate-600">
+          <a href="#catalogo" class="hover:text-slate-900 transition-colors">Catálogo de Cuentas</a>
+          <a href="#multiempresa" class="hover:text-slate-900 transition-colors">Multi-Empresa</a>
+          <a href="#seguridad" class="hover:text-slate-900 transition-colors">Control de Acceso</a>
+        </nav>
+
+        <!-- Estado de Autenticación -->
+        <div class="flex items-center gap-3">
+          {user ? (
+            <div class="flex items-center gap-3">
+              <div class="hidden sm:flex flex-col text-right">
+                <span class="text-xs font-bold text-slate-900 leading-tight">{perfil?.full_name || user.email}</span>
+                <span class="text-[10px] font-medium text-slate-500">{rolNombre}</span>
+              </div>
+              <a
+                href="/dashboard"
+                class="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-blue-600 rounded-xl transition shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <span>Panel de Control</span>
+                <svg class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd" />
+                </svg>
+              </a>
+            </div>
+          ) : (
+            <div class="flex items-center gap-2">
+              <a
+                href="/auth/login"
+                class="px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Iniciar Sesión
+              </a>
+              <a
+                href="/auth/register"
+                class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Registrar Cuenta
+              </a>
+            </div>
+          )}
+        </div>
       </div>
     </header>
 
-    <!-- Main Hero -->
-    <main class="max-w-4xl mx-auto w-full my-auto py-12 text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold uppercase tracking-wider mb-6 shadow-2xs">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        Sistema Contable 100% Operativo y Modular
-      </div>
+    <!-- SECCIÓN HERO -->
+    <main class="flex-1">
+      <section class="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-20 text-center">
+        <!-- Titular Principal Directo y Autorizado -->
+        <h1 class="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-slate-900 max-w-4xl mx-auto leading-[1.1]">
+          Contabilidad empresarial estructurada con rigor normativo.
+        </h1>
 
-      <h2 class="text-4xl sm:text-5xl font-black tracking-tight text-slate-900 mb-4">
-        Gestión Contable <span class="text-blue-600">Astro SSR</span> & <span class="text-emerald-600">Supabase</span>
-      </h2>
+        <!-- Párrafo de Contexto -->
+        <p class="mt-6 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+          Diseñado para contadores y equipos directivos. Administra múltiples entidades, cataloga cuentas en árbol jerárquico estricto y garantiza la segregación de funciones en cada asiento.
+        </p>
 
-      <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto mb-8 leading-relaxed">
-        Plataforma contable con control de acceso por roles (RBAC), multi-empresa, plan único de cuentas jerárquico y menú dinámico configurable.
-      </p>
-
-      <div class="flex flex-wrap items-center justify-center gap-3 mb-12">
-        {user ? (
-          <a
-            href="/dashboard"
-            class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition"
-          >
-            Abrir Panel Contable
-          </a>
-        ) : (
-          <>
+        <!-- Acciones Principales -->
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          {user ? (
             <a
-              href="/auth/login"
-              class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition"
+              href="/dashboard"
+              class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm hover:shadow transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
-              Iniciar Sesión
+              Ir a mi Panel de Trabajo
             </a>
-            <a
-              href="/auth/register"
-              class="px-6 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-sm shadow-2xs transition"
-            >
-              Crear Nueva Cuenta
-            </a>
-          </>
-        )}
-      </div>
-
-      <!-- Grid de Módulos Requeridos -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
-        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
-          <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm mb-3">
-            1
-          </div>
-          <h3 class="text-sm font-bold text-slate-900 mb-1">Auth & RBAC</h3>
-          <p class="text-xs text-slate-500 leading-relaxed">
-            Login, Registro y Middleware con roles de Administrador, Contador y Auxiliar protegidos con RLS en PostgreSQL.
-          </p>
+          ) : (
+            <>
+              <a
+                href="/auth/register"
+                class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm hover:shadow transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Comenzar ahora
+              </a>
+              <a
+                href="/auth/login"
+                class="px-6 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-sm shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Acceso a cuenta
+              </a>
+            </>
+          )}
         </div>
 
-        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
-          <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm mb-3">
-            2
-          </div>
-          <h3 class="text-sm font-bold text-slate-900 mb-1">CRUD de Empresa</h3>
-          <p class="text-xs text-slate-500 leading-relaxed">
-            Multi-empresa con RUC/NIT, datos fiscales, moneda base y selector de contexto activo para trabajo contable.
-          </p>
-        </div>
+        <!-- MUESTRA VISUAL DEL SISTEMA: CATÁLOGO CONTABLE Y BALANCE EN VIVO -->
+        <div id="catalogo" class="mt-16 text-left max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-xl overflow-hidden">
+          <!-- Cabecera de la Ventana Contable -->
+          <div class="px-5 py-3.5 bg-slate-900 text-slate-300 flex flex-wrap items-center justify-between gap-3 text-xs border-b border-slate-800">
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
+              </div>
+              <div class="h-4 w-px bg-slate-800"></div>
+              <div class="flex items-center gap-2 text-slate-200 font-medium">
+                <Icon name="building-2" class="w-4 h-4 text-slate-400" />
+                <span class="font-bold text-white">Andina de Comercio e Inversiones S.A.</span>
+                <span class="font-mono text-[11px] text-slate-400 font-medium">RUC: 1790012345001</span>
+              </div>
+            </div>
 
-        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs">
-          <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-sm mb-3">
-            3
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                Moneda Base: USD
+              </span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
+                Partida Doble: Cuadrada
+              </span>
+            </div>
           </div>
-          <h3 class="text-sm font-bold text-slate-900 mb-1">Plan de Cuentas (PUC)</h3>
-          <p class="text-xs text-slate-500 leading-relaxed">
-            Árbol jerárquico contable de 5 niveles, control de cuentas imputables vs de acumulación y protección sin huérfanas.
-          </p>
+
+          <!-- Tabla del Plan Contable Demostrativo -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider font-bold">
+                <tr>
+                  <th class="px-6 py-3">Código</th>
+                  <th class="px-6 py-3">Denominación de la Cuenta</th>
+                  <th class="px-6 py-3">Clase</th>
+                  <th class="px-6 py-3">Nivel</th>
+                  <th class="px-6 py-3">Naturaleza</th>
+                  <th class="px-6 py-3 text-right">Saldo en Libros</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
+                <tr class="bg-blue-50/20 font-bold text-slate-900">
+                  <td class="px-6 py-3 font-mono text-blue-700">1</td>
+                  <td class="px-6 py-3">Activo</td>
+                  <td class="px-6 py-3"><span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px]">Activo</span></td>
+                  <td class="px-6 py-3 font-mono">1</td>
+                  <td class="px-6 py-3 text-slate-500 font-normal">Acumulación</td>
+                  <td class="px-6 py-3 text-right font-mono tabular-nums text-slate-900">$ 145,200.00</td>
+                </tr>
+                <tr class="font-semibold text-slate-800">
+                  <td class="px-6 py-2.5 font-mono pl-9 text-slate-800">1.1</td>
+                  <td class="px-6 py-2.5 pl-9">Activo Corriente</td>
+                  <td class="px-6 py-2.5"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px]">Activo</span></td>
+                  <td class="px-6 py-2.5 font-mono">2</td>
+                  <td class="px-6 py-2.5 text-slate-500 font-normal">Acumulación</td>
+                  <td class="px-6 py-2.5 text-right font-mono tabular-nums">$ 92,700.00</td>
+                </tr>
+                <tr class="hover:bg-slate-50/60 transition-colors">
+                  <td class="px-6 py-2.5 font-mono pl-14 text-slate-600">1.1.01</td>
+                  <td class="px-6 py-2.5 pl-14">Caja General y Fondos Fijos</td>
+                  <td class="px-6 py-2.5"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px]">Activo</span></td>
+                  <td class="px-6 py-2.5 font-mono">3</td>
+                  <td class="px-6 py-2.5"><span class="text-emerald-700 font-semibold text-[11px]">● Movimiento</span></td>
+                  <td class="px-6 py-2.5 text-right font-mono tabular-nums text-slate-900">$ 15,200.00</td>
+                </tr>
+                <tr class="hover:bg-slate-50/60 transition-colors">
+                  <td class="px-6 py-2.5 font-mono pl-14 text-slate-600">1.1.02</td>
+                  <td class="px-6 py-2.5 pl-14">Bancos e Instituciones Financieras</td>
+                  <td class="px-6 py-2.5"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px]">Activo</span></td>
+                  <td class="px-6 py-2.5 font-mono">3</td>
+                  <td class="px-6 py-2.5"><span class="text-emerald-700 font-semibold text-[11px]">● Movimiento</span></td>
+                  <td class="px-6 py-2.5 text-right font-mono tabular-nums text-slate-900">$ 77,500.00</td>
+                </tr>
+                <tr class="bg-amber-50/20 font-bold text-slate-900">
+                  <td class="px-6 py-3 font-mono text-amber-700">2</td>
+                  <td class="px-6 py-3">Pasivo</td>
+                  <td class="px-6 py-3"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">Pasivo</span></td>
+                  <td class="px-6 py-3 font-mono">1</td>
+                  <td class="px-6 py-3 text-slate-500 font-normal">Acumulación</td>
+                  <td class="px-6 py-3 text-right font-mono tabular-nums text-slate-900">$ 45,200.00</td>
+                </tr>
+                <tr class="hover:bg-slate-50/60 transition-colors">
+                  <td class="px-6 py-2.5 font-mono pl-14 text-slate-600">2.1.01</td>
+                  <td class="px-6 py-2.5 pl-14">Cuentas por Pagar Comerciales</td>
+                  <td class="px-6 py-2.5"><span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px]">Pasivo</span></td>
+                  <td class="px-6 py-2.5 font-mono">3</td>
+                  <td class="px-6 py-2.5"><span class="text-emerald-700 font-semibold text-[11px]">● Movimiento</span></td>
+                  <td class="px-6 py-2.5 text-right font-mono tabular-nums text-slate-900">$ 45,200.00</td>
+                </tr>
+                <tr class="bg-purple-50/20 font-bold text-slate-900">
+                  <td class="px-6 py-3 font-mono text-purple-700">3</td>
+                  <td class="px-6 py-3">Patrimonio Neto</td>
+                  <td class="px-6 py-3"><span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px]">Patrimonio</span></td>
+                  <td class="px-6 py-3 font-mono">1</td>
+                  <td class="px-6 py-3 text-slate-500 font-normal">Acumulación</td>
+                  <td class="px-6 py-3 text-right font-mono tabular-nums text-slate-900">$ 100,000.00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pie del Estado Financiero -->
+          <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-600">
+            <span class="font-medium">Total Activos: <strong class="font-mono text-slate-900">$ 145,200.00</strong></span>
+            <span class="font-medium">Pasivo + Patrimonio: <strong class="font-mono text-slate-900">$ 145,200.00</strong></span>
+            <span class="text-emerald-700 font-bold inline-flex items-center gap-1">
+              <svg class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+              Ecuación Patrimonial Verificada
+            </span>
+          </div>
         </div>
-      </div>
+      </section>
+
+      <!-- SECCIÓN ASIMÉTRICA DE PILARES CONTABLES -->
+      <section class="max-w-6xl mx-auto px-4 sm:px-6 py-16 border-t border-slate-200">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+          <!-- Columna Izquierda: Arquitectura del Plan Contable -->
+          <div class="lg:col-span-7 bg-white p-8 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-5 font-bold">
+              <Icon name="book-open" class="w-5 h-5" />
+            </div>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900 mb-3">
+              Catálogo de Cuentas Jerárquico en 5 Niveles
+            </h2>
+            <p class="text-sm text-slate-600 leading-relaxed mb-6">
+              Cada cuenta contable se sujeta a la norma de agregación: las cuentas de acumulación (padres) consolidan los balances de sus dependientes, mientras que sólo las cuentas de detalle imputables reciben registros de movimiento directo.
+            </p>
+
+            <div class="space-y-3 border-t border-slate-100 pt-5 text-xs text-slate-700">
+              <div class="flex items-start gap-3">
+                <span class="font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Integridad:</span>
+                <span>Validación preventiva contra subcuentas huérfanas al intentar eliminar cuentas raíz.</span>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Automatización:</span>
+                <span>Cálculo automático de jerarquías y asistente de precarga para planes estándar de partida doble.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Multiempresa & Roles -->
+          <div class="lg:col-span-5 space-y-8">
+            <!-- Bloque Multi-Empresa -->
+            <div id="multiempresa" class="bg-white p-7 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4 font-bold">
+                <Icon name="building-2" class="w-5 h-5" />
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Entorno Multi-Empresa</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mb-4">
+                Administra múltiples razones sociales bajo un mismo entorno. Cada empresa conserva su moneda base, identificación fiscal (RUC/NIT) y catálogo contable independiente.
+              </p>
+              <div class="text-[11px] font-semibold text-slate-500">
+                Alterna entre empresas de trabajo con un solo clic mediante el selector de sesión activa.
+              </div>
+            </div>
+
+            <!-- Bloque Control de Roles -->
+            <div id="seguridad" class="bg-white p-7 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="h-10 w-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center mb-4 font-bold">
+                <Icon name="shield-check" class="w-5 h-5" />
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Seguridad y Gobierno por Roles</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mb-3">
+                Segregación formal de funciones financieras. Los administradores controlan los accesos y crean roles personalizados, los contadores gestionan los catálogos y los auxiliares acceden a operaciones asistenciales.
+              </p>
+              <div class="flex flex-wrap gap-1.5 pt-2">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">Administrador</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">Contador</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">Auxiliar</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">+ Roles Propios</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- LLAMADO A LA ACCIÓN FINAL -->
+      <section class="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center">
+        <div class="p-8 sm:p-10 rounded-3xl bg-slate-900 text-white shadow-xl">
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-3">
+            Inicia la gestión de tus entidades contables hoy.
+          </h2>
+          <p class="text-sm text-slate-400 max-w-xl mx-auto mb-6">
+            Estructura tus catálogos financieros con control normativo, accesos protegidos y auditoría en cada operación.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            {user ? (
+              <a
+                href="/dashboard"
+                class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Acceder al Panel
+              </a>
+            ) : (
+              <>
+                <a
+                  href="/auth/register"
+                  class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  Crear mi cuenta
+                </a>
+                <a
+                  href="/auth/login"
+                  class="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  Ingresar
+                </a>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
     </main>
 
-    <!-- Footer -->
-    <footer class="max-w-6xl mx-auto w-full py-6 border-t border-slate-200 text-center text-xs text-slate-400">
-      ContaSys &copy; {new Date().getFullYear()} - Sistema Contable Básico | Construido paso a paso de forma modular
+    <!-- PIE DE PÁGINA INSTITUCIONAL -->
+    <footer class="border-t border-slate-200/90 bg-white py-8">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div class="flex items-center gap-2">
+          <div class="h-5 w-5 rounded-md bg-slate-900 text-white flex items-center justify-center font-bold text-[10px]">
+            C
+          </div>
+          <span class="font-semibold text-slate-800">ContaSys</span>
+          <span>&mdash; Sistema de Gestión Contable y Financiera</span>
+        </div>
+
+        <p class="text-slate-400">
+          &copy; {new Date().getFullYear()} Todos los derechos reservados.
+        </p>
+      </div>
     </footer>
+
   </div>
 </BaseLayout>
