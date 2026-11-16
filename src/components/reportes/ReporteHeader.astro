@@ -1,0 +1,54 @@
+---
+interface Props {
+  titulo: string;
+  subtitulo?: string;
+  empresaNombre?: string;
+  ruc?: string;
+  periodo?: string;
+  moneda?: string;
+}
+
+const {
+  titulo,
+  subtitulo,
+  empresaNombre = 'Carchi Cía. Ltda.',
+  ruc = '1790012345001',
+  periodo = 'Diciembre de 2026',
+  moneda = 'USD'
+} = Astro.props;
+---
+
+<div class="space-y-4">
+  <!-- Barra de utilidades en pantalla (oculta al imprimir) -->
+  <div class="print:hidden flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        Moneda: {moneda}
+      </span>
+      <span class="text-xs text-slate-500 font-medium">
+        Período: <strong class="text-slate-700">{periodo}</strong>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        onclick="window.print()"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-2xs"
+      >
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+        </svg>
+        Imprimir / Exportar a PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- Encabezado formal contable (visible en pantalla y en impresión) -->
+  <div class="text-center py-4 border-b border-slate-200 space-y-1">
+    <h1 class="text-xl font-bold tracking-tight text-slate-900 uppercase font-sans">{empresaNombre}</h1>
+    {ruc && <p class="text-xs text-slate-500 font-mono">RUC: {ruc}</p>}
+    <h2 class="text-base font-semibold text-emerald-800 tracking-wide uppercase mt-1">{titulo}</h2>
+    {subtitulo && <p class="text-xs text-slate-500 italic">{subtitulo}</p>}
+    <p class="text-xs text-slate-600 font-medium">Al período {periodo} • Expresado en Dólares de los Estados Unidos de América ({moneda})</p>
+  </div>
+</div>

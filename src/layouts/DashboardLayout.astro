@@ -43,6 +43,26 @@ if (rolNombre === 'Administrador') {
   menus = (data as any) || [];
 }
 
+// Menús base del ciclo contable integral (siempre disponibles para los roles operativos)
+const coreAccountingMenus: Menu[] = [
+  { id: 'm-diario', titulo: 'Libro Diario', ruta: '/contabilidad/diario', icono: 'book-open', orden: 20, activo: true },
+  { id: 'm-kardex', titulo: 'Kárdex Inventario', ruta: '/inventario/kardex', icono: 'layout-dashboard', orden: 21, activo: true },
+  { id: 'm-mayor', titulo: 'Libro Mayor', ruta: '/reportes/mayor', icono: 'book-open', orden: 30, activo: true },
+  { id: 'm-balance', titulo: 'Balance Comprobación', ruta: '/reportes/balance-comprobacion', icono: 'layout-dashboard', orden: 31, activo: true },
+  { id: 'm-resultados', titulo: 'Estado Resultados', ruta: '/reportes/estado-resultados', icono: 'layout-dashboard', orden: 32, activo: true },
+  { id: 'm-situacion', titulo: 'Situación Financiera', ruta: '/reportes/situacion-financiera', icono: 'building-2', orden: 33, activo: true },
+  { id: 'm-cierre', titulo: 'Cierre Contable', ruta: '/contabilidad/cierre', icono: 'shield-check', orden: 40, activo: true },
+];
+
+// Combinar menús evitando duplicados por ruta
+const rutasExistentes = new Set(menus.map(m => m.ruta));
+for (const coreMenu of coreAccountingMenus) {
+  if (!rutasExistentes.has(coreMenu.ruta)) {
+    menus.push(coreMenu);
+  }
+}
+menus.sort((a, b) => (a.orden || 0) - (b.orden || 0));
+
 // Estilos de badge según rol
 const roleBadgeColors: Record<string, string> = {
   Administrador: 'bg-purple-100 text-purple-700 border-purple-200',

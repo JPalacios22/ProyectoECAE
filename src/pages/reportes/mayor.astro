@@ -1,0 +1,203 @@
+---
+import DashboardLayout from '../../layouts/DashboardLayout.astro';
+import ReporteHeader from '../../components/reportes/ReporteHeader.astro';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+import { calcularLibroMayor } from '../../../server/src/services/reportesService';
+import type { CuentaReporte, AsientoDetalleRow } from '../../../server/src/types/reporting';
+
+const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
+
+// 1. Obtener empresas activas
+const { data: rawEmpresas } = await supabase
+  .from('empresas')
+  .select('*')
+  .eq('activo', true)
+  .order('razon_social', { ascending: true });
+
+const empresas = rawEmpresas || [];
+const cookieEmpresaId = Astro.cookies.get('contasys_empresa_activa')?.value;
+const selectedEmpresaId = cookieEmpresaId || (empresas.length > 0 ? empresas[0].id : null);
+const currentEmpresa = empresas.find((e) => e.id === selectedEmpresaId);
+
+// 2. Parámetros de filtro
+const urlCuentaId = Astro.url.searchParams.get('cuentaId') || '';
+const periodo = Astro.url.searchParams.get('periodo') || '2026-12';
+
+let cuentasList: any[] = [];
+let mayorEntries: any[] = [];
+let cuentaFiltrada: any = null;
+
+if (selectedEmpresaId) {
+  // Cuentas del plan
+  const { data: rawCuentas } = await supabase
+    .from('plan_cuentas')
+    .select('*')
+    .eq('empresa_id', selectedEmpresaId)
+    .order('codigo', { ascending: true });
+
+  const cuentasMap = new Map<string, CuentaReporte>();
+  for (const c of rawCuentas || []) {
+    cuentasMap.set(c.id, {
+      id: c.id,
+      codigo: c.codigo,
+      nombre: c.nombre,
+      grupo: c.grupo || '',
+      tipo: c.tipo,
+      naturaleza: c.naturaleza || (c.tipo === 'Activo' || c.tipo === 'Gastos' || c.tipo === 'Costos' ? 'deudora' : 'acreedora'),
+      estadoFinanciero: c.estado_financiero || (c.codigo.startsWith('4') || c.codigo.startsWith('5') ? 'resultados' : 'situacion_financiera'),
+      esMovimiento: c.es_movimiento !== undefined ? c.es_movimiento : c.permite_movimiento,
+    });
+  }
+
+  cuentasList = Array.from(cuentasMap.values());
+
+  // Asientos del periodo
+  const { data: rawDetalles } = await supabase
+    .from('asientos_detalle')
+    .select(`
+      id, debe, haber, orden, cuenta_id,
+      asientos_cabecera!inner(id, numero_asiento, fecha, periodo, tipo, concepto_general, empresa_id)
+    `)
+    .eq('asientos_cabecera.empresa_id', selectedEmpresaId)
+    .eq('asientos_cabecera.periodo', periodo);
+
+  const detallesRows: AsientoDetalleRow[] = (rawDetalles || []).map((d: any) => ({
+    id: d.id,
+    asientoId: d.asientos_cabecera.id,
+    numeroAsiento: d.asientos_cabecera.numero_asiento,
+    fecha: d.asientos_cabecera.fecha,
+    tipoAsiento: d.asientos_cabecera.tipo,
+    concepto: d.asientos_cabecera.concepto_general,
+    cuentaId: d.cuenta_id,
+    debe: Number(d.debe) || 0,
+    haber: Number(d.haber) || 0,
+  }));
+
+  const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
+
+  if (urlCuentaId) {
+    cuentaFiltrada = mayorMap.get(urlCuentaId);
+    if (cuentaFiltrada) mayorEntries = [cuentaFiltrada];
+  } else {
+    mayorEntries = Array.from(mayorMap.values()).filter((e) => e.totalDebe > 0 || e.totalHaber > 0);
+  }
+}
+---
+
+<DashboardLayout title="Libro Mayor | ContaSys">
+  <div class="space-y-6 max-w-7xl mx-auto">
+    <ReporteHeader
+      titulo="Libro Mayor General"
+      subtitulo="Mayorización analítica de movimientos por cuenta contable"
+      empresaNombre={currentEmpresa ? currentEmpresa.razon_social : undefined}
+      ruc={currentEmpresa ? currentEmpresa.ruc : undefined}
+      periodo={periodo}
+    />
+
+    <!-- Selector de filtro de cuenta -->
+    <div class="print:hidden bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <form method="GET" class="flex flex-wrap items-center gap-3">
+        <label class="text-xs font-semibold text-slate-700">Filtrar por Cuenta:</label>
+        <select
+          name="cuentaId"
+          onchange="this.form.submit()"
+          class="text-sm rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+        >
+          <option value="">-- Ver Todas las Cuentas con Movimiento --</option>
+          {cuentasList.map((c) => (
+            <option value={c.id} selected={c.id === urlCuentaId}>
+              {c.codigo} — {c.nombre} ({c.naturaleza})
+            </option>
+          ))}
+        </select>
+        <input type="hidden" name="periodo" value={periodo} />
+      </form>
+
+      <span class="text-xs text-slate-500">
+        Mostrando <strong>{mayorEntries.length}</strong> cuentas mayorizadas
+      </span>
+    </div>
+
+    <!-- Lista de Cuentas Mayorizadas -->
+    <div class="space-y-6">
+      {mayorEntries.length === 0 ? (
+        <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-sm">
+          No hay movimientos registrados en el Libro Mayor para este periodo y cuenta seleccionada.
+        </div>
+      ) : (
+        mayorEntries.map((item) => (
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden break-inside-avoid">
+            {/* Cabecera de la Cuenta */}
+            <div class="bg-slate-50 px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-sm font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  {item.cuenta.codigo}
+                </span>
+                <h3 class="text-sm font-bold text-slate-900">{item.cuenta.nombre}</h3>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 capitalize font-medium">
+                  {item.cuenta.naturaleza}
+                </span>
+              </div>
+
+              <div class="text-xs font-medium text-slate-600">
+                Grupo: <strong class="text-slate-800">{item.cuenta.grupo}</strong>
+              </div>
+            </div>
+
+            <!-- Tabla de Transacciones -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100/60 text-slate-600 font-semibold border-b border-slate-200">
+                  <tr>
+                    <th class="py-2 px-3 w-24">Fecha</th>
+                    <th class="py-2 px-3 w-20 text-center">Asiento</th>
+                    <th class="py-2 px-3 w-24">Tipo</th>
+                    <th class="py-2 px-3 min-w-[200px]">Concepto / Glosa</th>
+                    <th class="py-2 px-3 w-28 text-right">Debe ($)</th>
+                    <th class="py-2 px-3 w-28 text-right">Haber ($)</th>
+                    <th class="py-2 px-3 w-28 text-right font-bold text-slate-800">Saldo Móvil ($)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-mono">
+                  {item.movimientos.map((m: any) => (
+                    <tr class="hover:bg-slate-50/50">
+                      <td class="py-2 px-3 text-slate-600 font-sans">{m.fecha}</td>
+                      <td class="py-2 px-3 text-center text-slate-500 font-bold">#{m.numeroAsiento}</td>
+                      <td class="py-2 px-3 font-sans capitalize text-slate-600">{m.tipoAsiento}</td>
+                      <td class="py-2 px-3 font-sans text-slate-800">{m.concepto}</td>
+                      <td class="py-2 px-3 text-right text-slate-700">
+                        {m.debe > 0 ? `$${m.debe.toFixed(2)}` : ''}
+                      </td>
+                      <td class="py-2 px-3 text-right text-slate-700">
+                        {m.haber > 0 ? `$${m.haber.toFixed(2)}` : ''}
+                      </td>
+                      <td class="py-2 px-3 text-right font-bold text-slate-900 bg-slate-50/50">
+                        ${m.saldoAcumulado.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot class="bg-slate-50 font-semibold border-t border-slate-200 text-xs">
+                  <tr>
+                    <td colSpan={4} class="py-2 px-3 text-right font-sans uppercase text-slate-500">
+                      Sumas y Saldo Final:
+                    </td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">
+                      ${item.totalDebe.toFixed(2)}
+                    </td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">
+                      ${item.totalHaber.toFixed(2)}
+                    </td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-emerald-800 bg-emerald-50/40">
+                      ${item.saldoFinal.toFixed(2)} ({item.cuenta.naturaleza})
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  </div>
+</DashboardLayout>

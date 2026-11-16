@@ -5,17 +5,28 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev --host",
+    "dev:server": "node --experimental-strip-types --watch server/src/index.ts",
+    "start:server": "node --experimental-strip-types server/src/index.ts",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "node scripts/verify-modules.mjs",
+    "test": "node scripts/verify-carchi-cycle.mjs",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.11",
+    "@astrojs/react": "^7.1.8",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "@tailwindcss/vite": "^4.3.4",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "astro": "^7.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.4",
     "zod": "^4.6.7"
   }
