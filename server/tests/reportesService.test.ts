@@ -4,7 +4,7 @@ import {
     calcularEstadoResultados,
     calcularSituacionFinanciera,
 } from '../src/services/reportesService.ts';
-import { generarAsientoCierrePayload } from '../src/services/cierreService.ts';
+import { generarAsientosCierre } from '../src/services/cierreService.ts';
 import type { CuentaReporte, AsientoDetalleRow } from '../src/types/reporting.ts';
 
 function runReportesTests() {
@@ -83,17 +83,50 @@ function runReportesTests() {
     }
 
     // 5. Probar generador de Asiento de Cierre
-    const asientoCierre = generarAsientoCierrePayload(mayor, {
+    const asientosCierre = generarAsientosCierre(mayor, {
         empresaId: 'emp-1',
         periodo: '2026-12',
         fecha: '2026-12-31',
         cuentaUtilidadId: '3.4.3',
+        cuentaResumenId: '6.1',
     });
-    if (asientoCierre.cabecera.tipo !== 'cierre' || asientoCierre.detalles.length < 2) {
+    if (asientosCierre.some((a) => a.cabecera.tipo !== 'cierre' || a.detalles.length < 2)) {
         throw new Error('Asiento de cierre inválido');
     }
 
     console.log('✓ Todas las pruebas del Motor de Reportes Financieros pasaron exitosamente (PASS)');
 }
 
+function runCasosDeSigno() {
+    const cta = (codigo: string, tipo: CuentaReporte['tipo'], naturaleza: CuentaReporte['naturaleza'], grupo = ''): CuentaReporte => ({
+        id: codigo, codigo, nombre: codigo, grupo, tipo, naturaleza,
+        estadoFinanciero: codigo.startsWith('4') || codigo.startsWith('5') ? 'resultados' : 'situacion_financiera',
+        esMovimiento: true,
+    });
+    const fila = (cuentaId: string, debe: number, haber: number): AsientoDetalleRow => ({
+        id: cuentaId + debe + haber, asientoId: 'a1', numeroAsiento: 1, fecha: '2026-12-01',
+        tipoAsiento: 'operacion', concepto: '', cuentaId, debe, haber,
+    });
+
+    // Banco sobregirado: capital 1000 en caja, luego 1500 de bancos a caja. Activo real = 2500 - 1500 = 1000.
+    const mapaSF = new Map(['1.1.1', '1.1.3', '3.1.1'].map((c) => [c, cta(c, c.startsWith('3') ? 'Patrimonio' : 'Activo', c.startsWith('3') ? 'acreedora' : 'deudora')]));
+    const sf = calcularSituacionFinanciera(calcularLibroMayor(
+        [fila('1.1.1', 1000, 0), fila('3.1.1', 0, 1000), fila('1.1.1', 1500, 0), fila('1.1.3', 0, 1500)], mapaSF), 0);
+    if (sf.totalActivo !== 1000 || !sf.cuadraEcuacion) {
+        throw new Error(`Banco sobregirado mal reportado: activo ${sf.totalActivo}, cuadra ${sf.cuadraEcuacion}`);
+    }
+
+    // Devolución en ventas (4.1.x con saldo deudor) resta del ingreso, igual que en el asiento de cierre.
+    const mapaER = new Map([cta('4.1.1', 'Ingresos', 'acreedora'), cta('4.1.9', 'Ingresos', 'deudora'), cta('1.1.1', 'Activo', 'deudora'), cta('3.4.3', 'Patrimonio', 'acreedora')].map((c) => [c.id, c]));
+    const mayorER = calcularLibroMayor([fila('1.1.1', 1000, 0), fila('4.1.1', 0, 1000), fila('4.1.9', 100, 0), fila('1.1.1', 0, 100)], mapaER);
+    const er = calcularEstadoResultados(mayorER);
+    const cierre = generarAsientosCierre(mayorER, { empresaId: 'e', periodo: '2026-12', fecha: '2026-12-31', cuentaUtilidadId: '3.4.3', cuentaResumenId: '6.1' });
+    const utilidadCierre = cierre.flatMap((a) => a.detalles).find((d) => d.cuenta_id === '3.4.3')?.haber;
+    if (er.utilidadNeta !== 900 || utilidadCierre !== 900) {
+        throw new Error(`Devolución en ventas mal reportada: ER ${er.utilidadNeta}, cierre ${utilidadCierre}`);
+    }
+    console.log('✓ Saldos contrarios (sobregiro, devolución en ventas) se reportan con signo correcto');
+}
+
 runReportesTests();
+runCasosDeSigno();

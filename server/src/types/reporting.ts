@@ -3,7 +3,7 @@ export interface CuentaReporte {
     codigo: string;
     nombre: string;
     grupo: string;
-    tipo: 'Activo' | 'Pasivo' | 'Patrimonio' | 'Ingresos' | 'Gastos' | 'Costos';
+    tipo: 'Activo' | 'Pasivo' | 'Patrimonio' | 'Ingresos' | 'Gastos' | 'Costos' | 'Cierre';
     naturaleza: 'deudora' | 'acreedora';
     estadoFinanciero: 'situacion_financiera' | 'resultados';
     esMovimiento: boolean;
@@ -72,13 +72,15 @@ export interface EstadoResultadosResult {
     costoVentas: RubroResultado[];
     totalCostoVentas: number;
     utilidadBruta: number;
+    otrosIngresosOperacionales: RubroResultado[];
+    totalOtrosIngresosOperacionales: number;
     gastosAdministracion: RubroResultado[];
     totalGastosAdministracion: number;
     gastosVentas: RubroResultado[];
     totalGastosVentas: number;
-    otrosIngresos: RubroResultado[];
+    otrosIngresos: RubroResultado[]; // ingresos no operacionales
     totalOtrosIngresos: number;
-    otrosGastos: RubroResultado[];
+    otrosGastos: RubroResultado[]; // gastos financieros
     totalOtrosGastos: number;
     utilidadOperacional: number;
     utilidadNeta: number;
@@ -115,6 +117,7 @@ export interface ConfigCierre {
     periodo: string;
     fecha: string;
     cuentaUtilidadId: string;
+    cuentaResumenId: string; // 6.1 Resumen de pérdidas y ganancias
 }
 
 export interface AsientoCierrePayload {

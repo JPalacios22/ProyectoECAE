@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
 
 export interface Producto {
     id: string;
@@ -30,7 +31,7 @@ export default function KardexView({
     empresaId,
     periodoDefault = '2026-12',
     productos = [],
-    apiBaseUrl = 'http://localhost:3001/api',
+    apiBaseUrl = API_BASE_URL,
 }: Props) {
     const [productoSeleccionado, setProductoSeleccionado] = useState<string>(productos[0]?.id || '');
     const [periodo, setPeriodo] = useState(periodoDefault);
@@ -52,7 +53,7 @@ export default function KardexView({
         setCargando(true);
         try {
             const url = `${apiBaseUrl}/inventario/movimientos?empresaId=${empresaId}&productoId=${productoSeleccionado}&periodo=${periodo}`;
-            const res = await fetch(url);
+            const res = await fetch(url, { headers: await authHeaders() });
             const data = await res.json();
             if (res.ok) {
                 setMovimientos(data.data || []);
@@ -76,7 +77,7 @@ export default function KardexView({
         try {
             const res = await fetch(`${apiBaseUrl}/inventario/movimientos`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
                 body: JSON.stringify({
                     empresaId,
                     productoId: productoSeleccionado,

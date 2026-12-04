@@ -21,23 +21,7 @@ const currentEmpresa = empresas.find((e) => e.id === selectedEmpresaId);
 
 const periodo = Astro.url.searchParams.get('periodo') || '2026-12';
 
-let resultados: any = {
-  ingresosOperacionales: [],
-  totalIngresosOperacionales: 0,
-  costoVentas: [],
-  totalCostoVentas: 0,
-  utilidadBruta: 0,
-  gastosAdministracion: [],
-  totalGastosAdministracion: 0,
-  gastosVentas: [],
-  totalGastosVentas: 0,
-  otrosIngresos: [],
-  totalOtrosIngresos: 0,
-  otrosGastos: [],
-  totalOtrosGastos: 0,
-  utilidadOperacional: 0,
-  utilidadNeta: 0,
-};
+let resultados = calcularEstadoResultados(new Map());
 
 if (selectedEmpresaId) {
   const { data: rawCuentas } = await supabase
@@ -92,7 +76,7 @@ if (selectedEmpresaId) {
       titulo="Estado de Resultados Integral"
       subtitulo="Desempeño Económico (Ingresos, Costos y Gastos)"
       empresaNombre={currentEmpresa ? currentEmpresa.razon_social : undefined}
-      ruc={currentEmpresa ? currentEmpresa.ruc : undefined}
+      ruc={currentEmpresa ? currentEmpresa.ruc_nit : undefined}
       periodo={periodo}
     />
 
@@ -109,87 +93,44 @@ if (selectedEmpresaId) {
       </span>
     </div>
 
-    <!-- Desglose Financiero Estructurado -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
-      {/* 1. INGRESOS OPERACIONALES */}
-      <div>
-        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-2 mb-3">
-          1. Ingresos de Actividades Ordinarias
-        </h3>
-        <div class="space-y-2">
-          {resultados.ingresosOperacionales.map((r: any) => (
-            <div class="flex justify-between text-xs py-1 text-slate-700 font-mono">
-              <span class="font-sans">{r.codigo} — {r.nombre}</span>
-              <span>${r.monto.toFixed(2)}</span>
+    <!-- Desglose en el orden de la hoja "Resultados" del Excel Carchi -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+      {[
+        { titulo: 'Ingresos operacionales', rubros: resultados.ingresosOperacionales, total: resultados.totalIngresosOperacionales, resta: false },
+        { titulo: '(−) Costo de ventas', rubros: resultados.costoVentas, total: resultados.totalCostoVentas, resta: true },
+        { subtotal: 'Utilidad bruta en ventas', valor: resultados.utilidadBruta },
+        { titulo: '(+) Otros ingresos operacionales', rubros: resultados.otrosIngresosOperacionales, total: resultados.totalOtrosIngresosOperacionales, resta: false },
+        { titulo: '(−) Gastos de administración', rubros: resultados.gastosAdministracion, total: resultados.totalGastosAdministracion, resta: true },
+        { titulo: '(−) Gastos de ventas', rubros: resultados.gastosVentas, total: resultados.totalGastosVentas, resta: true },
+        { subtotal: 'Utilidad operacional', valor: resultados.utilidadOperacional },
+        { titulo: '(+) Ingresos no operacionales', rubros: resultados.otrosIngresos, total: resultados.totalOtrosIngresos, resta: false },
+        { titulo: '(−) Gastos financieros', rubros: resultados.otrosGastos, total: resultados.totalOtrosGastos, resta: true },
+      ].map((b: any) => b.subtotal ? (
+        <div class="bg-slate-50 p-3 rounded-lg flex justify-between font-bold text-sm text-slate-900 font-mono border border-slate-200">
+          <span class="font-sans uppercase">(=) {b.subtotal}:</span>
+          <span>${b.valor.toFixed(2)}</span>
+        </div>
+      ) : b.rubros.length > 0 && (
+        <div>
+          <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-2 mb-3">{b.titulo}</h3>
+          <div class="space-y-2">
+            {b.rubros.map((r: any) => (
+              <div class="flex justify-between text-xs py-1 text-slate-700 font-mono">
+                <span class="font-sans">{r.codigo} — {r.nombre}</span>
+                <span>${r.monto.toFixed(2)}</span>
+              </div>
+            ))}
+            <div class="flex justify-between text-xs font-bold text-slate-900 border-t border-slate-100 pt-2 font-mono">
+              <span class="font-sans uppercase">Total {b.titulo.replace(/^\([−+]\) /, '').toLowerCase()}:</span>
+              <span>{b.resta ? '(' : ''}${b.total.toFixed(2)}{b.resta ? ')' : ''}</span>
             </div>
-          ))}
-          <div class="flex justify-between text-xs font-bold text-slate-900 border-t border-slate-100 pt-2 font-mono">
-            <span class="font-sans uppercase">Total Ingresos Operacionales:</span>
-            <span>${resultados.totalIngresosOperacionales.toFixed(2)}</span>
           </div>
         </div>
-      </div>
+      ))}
 
-      {/* 2. COSTO DE VENTAS */}
-      <div>
-        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-2 mb-3">
-          2. (−) Costo de Ventas
-        </h3>
-        <div class="space-y-2">
-          {resultados.costoVentas.map((r: any) => (
-            <div class="flex justify-between text-xs py-1 text-slate-700 font-mono">
-              <span class="font-sans">{r.codigo} — {r.nombre}</span>
-              <span>${r.monto.toFixed(2)}</span>
-            </div>
-          ))}
-          <div class="flex justify-between text-xs font-bold text-slate-900 border-t border-slate-100 pt-2 font-mono">
-            <span class="font-sans uppercase">Total Costo de Ventas:</span>
-            <span>(${resultados.totalCostoVentas.toFixed(2)})</span>
-          </div>
-        </div>
-      </div>
-
-      {/* SUB-TOTAL: UTILIDAD BRUTA */}
-      <div class="bg-slate-50 p-3 rounded-lg flex justify-between font-bold text-sm text-slate-900 font-mono border border-slate-200">
-        <span class="font-sans uppercase">(=) Utilidad Bruta en Ventas:</span>
-        <span class="text-emerald-800">${resultados.utilidadBruta.toFixed(2)}</span>
-      </div>
-
-      {/* 3. GASTOS OPERACIONALES */}
-      <div>
-        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200 pb-2 mb-3">
-          3. (−) Gastos Operacionales
-        </h3>
-        <div class="space-y-2">
-          {resultados.gastosAdministracion.map((r: any) => (
-            <div class="flex justify-between text-xs py-1 text-slate-700 font-mono">
-              <span class="font-sans">{r.codigo} — {r.nombre}</span>
-              <span>${r.monto.toFixed(2)}</span>
-            </div>
-          ))}
-          {resultados.gastosVentas.map((r: any) => (
-            <div class="flex justify-between text-xs py-1 text-slate-700 font-mono">
-              <span class="font-sans">{r.codigo} — {r.nombre}</span>
-              <span>${r.monto.toFixed(2)}</span>
-            </div>
-          ))}
-          <div class="flex justify-between text-xs font-bold text-slate-900 border-t border-slate-100 pt-2 font-mono">
-            <span class="font-sans uppercase">Total Gastos Operacionales:</span>
-            <span>(${ (resultados.totalGastosAdministracion + resultados.totalGastosVentas).toFixed(2) })</span>
-          </div>
-        </div>
-      </div>
-
-      {/* SUB-TOTAL: UTILIDAD OPERACIONAL */}
-      <div class="bg-slate-50 p-3 rounded-lg flex justify-between font-bold text-sm text-slate-900 font-mono border border-slate-200">
-        <span class="font-sans uppercase">(=) Utilidad Operacional:</span>
-        <span>${resultados.utilidadOperacional.toFixed(2)}</span>
-      </div>
-
-      {/* TOTAL FINAL: UTILIDAD NETA */}
-      <div class="bg-emerald-50/80 p-4 rounded-xl flex justify-between font-bold text-base text-emerald-950 font-mono border-2 border-emerald-300">
-        <span class="font-sans uppercase tracking-tight">(=) Utilidad Neta del Ejercicio:</span>
-        <span class="text-emerald-800">${resultados.utilidadNeta.toFixed(2)} USD</span>
+      <div class={`p-4 rounded-xl flex justify-between font-bold text-base font-mono border-2 ${resultados.utilidadNeta >= 0 ? 'bg-emerald-50/80 text-emerald-950 border-emerald-300' : 'bg-rose-50/80 text-rose-950 border-rose-300'}`}>
+        <span class="font-sans uppercase tracking-tight">(=) Utilidad (pérdida) del ejercicio:</span>
+        <span>${resultados.utilidadNeta.toFixed(2)} USD</span>
       </div>
     </div>
   </div>

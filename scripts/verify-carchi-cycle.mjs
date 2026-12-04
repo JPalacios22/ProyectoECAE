@@ -27,7 +27,11 @@ const testSuites = [
         command: 'node --experimental-strip-types server/tests/reportesService.test.ts',
     },
     {
-        name: 'Módulo 6: Rutas de API REST y Catálogo Carchi',
+        name: 'Módulo 6: Ciclo completo del Excel Carchi (kárdex, diario, reportes y cierre)',
+        command: 'node --experimental-strip-types server/tests/cicloCarchi.test.ts',
+    },
+    {
+        name: 'Módulo 7: Rutas de API REST y Catálogo Carchi',
         command: 'env MOCK_DB=true node --experimental-strip-types server/tests/apiRoutes.test.ts',
     },
 ];

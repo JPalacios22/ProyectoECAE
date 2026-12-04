@@ -15,9 +15,12 @@ export const planCuentaSchema = z.object({
     .min(2, 'El nombre debe tener al menos 2 caracteres')
     .max(160, 'El nombre no puede exceder 160 caracteres')
     .trim(),
-  tipo: z.enum(['Activo', 'Pasivo', 'Patrimonio', 'Ingresos', 'Gastos'], {
+  tipo: z.enum(['Activo', 'Pasivo', 'Patrimonio', 'Ingresos', 'Gastos', 'Costos', 'Cierre'], {
     required_error: 'El tipo de cuenta es requerido'
   }),
+  naturaleza: z.enum(['deudora', 'acreedora']).optional(),
+  // Sección del estado de resultados (ej. "Costo de ventas", "Gastos financieros"); vacío = por clase
+  grupo: z.string().trim().max(60, 'El grupo no puede exceder 60 caracteres').optional().or(z.literal('')),
   nivel: z.coerce
     .number()
     .int()
@@ -33,3 +36,12 @@ export const planCuentaSchema = z.object({
 });
 
 export type PlanCuentaInput = z.infer<typeof planCuentaSchema>;
+
+// Columnas que los reportes leen; la naturaleza explícita cubre cuentas reguladoras (ej. depreciación acumulada)
+export function atributosContables(tipo: PlanCuentaInput['tipo'], naturaleza?: PlanCuentaInput['naturaleza'], grupo?: string) {
+  return {
+    naturaleza: naturaleza ?? (['Activo', 'Gastos', 'Costos'].includes(tipo) ? 'deudora' : 'acreedora'),
+    estado_financiero: ['Ingresos', 'Gastos', 'Costos', 'Cierre'].includes(tipo) ? 'resultados' : 'situacion_financiera',
+    grupo: grupo || null,
+  };
+}

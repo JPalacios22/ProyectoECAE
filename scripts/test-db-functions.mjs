@@ -47,7 +47,7 @@ function runDbMigrationsCheck() {
     console.log('✓ Validación estricta de partida doble (sum Debe == sum Haber) confirmada');
 
     // Validar lógica de promedio ponderado en fn_registrar_kardex_con_asiento
-    if (!mig06Content.includes('ROUND(v_saldo_costo_total / v_saldo_cant, 4)')) {
+    if (!mig06Content.includes('ROUND(v_saldo_costo_total / v_saldo_cant, 2)')) {
         throw new Error('La función fn_registrar_kardex_con_asiento no calcula correctamente el costo promedio');
     }
     console.log('✓ Lógica de costo promedio ponderado confirmada');

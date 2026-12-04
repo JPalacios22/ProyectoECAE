@@ -6,3 +6,11 @@ export const getSupabaseBrowserClient = () => {
 
   return createBrowserClient(supabaseUrl, supabaseAnonKey);
 };
+
+export const API_BASE_URL = 'http://localhost:3001/api';
+
+// Cabecera para el API Express: envía el token de la sesión actual (se renueva solo).
+export const authHeaders = async (): Promise<Record<string, string>> => {
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+};

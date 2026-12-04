@@ -1,12 +1,40 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { supabase } from '../config/supabase.ts';
 import { validarPartidaDoble } from '../services/contabilidadValidator.ts';
 import { calcularLibroMayor } from '../services/reportesService.ts';
-import { generarAsientoCierrePayload } from '../services/cierreService.ts';
+import { generarAsientosCierre } from '../services/cierreService.ts';
 import type { CuentaReporte, AsientoDetalleRow } from '../types/reporting.ts';
+import { isMock } from '../config/supabase.ts';
 
 export const contabilidadRouter = Router();
+
+// Guarda un asiento con la función atómica fn_registrar_asiento (numeración, cuentas de movimiento y cuadre en una transacción).
+async function registrarAsiento(db: any, cabecera: Record<string, unknown>, detalles: Array<Record<string, unknown>>) {
+    const { data, error } = await db.rpc('fn_registrar_asiento', { p_cabecera: cabecera, p_detalles: detalles });
+    if (!error) return data;
+    // shortcut: el mock en memoria no tiene RPC; solo en pruebas se inserta a mano y sin transacción.
+    if (!isMock) throw error;
+
+    const { data: ult } = await db
+        .from('asientos_cabecera')
+        .select('numero_asiento')
+        .eq('empresa_id', cabecera.empresa_id)
+        .eq('periodo', cabecera.periodo)
+        .order('numero_asiento', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    const { data: cab, error: cabError } = await db
+        .from('asientos_cabecera')
+        .insert({ ...cabecera, numero_asiento: (ult?.numero_asiento || 0) + 1 })
+        .select()
+        .single();
+    if (cabError) throw cabError;
+    const { error: detError } = await db
+        .from('asientos_detalle')
+        .insert(detalles.map((d) => ({ ...d, asiento_cabecera_id: cab.id })));
+    if (detError) throw detError;
+    return cab;
+}
 
 const DetalleAsientoSchema = z.object({
     cuentaId: z.string().uuid(),
@@ -19,7 +47,8 @@ const AsientoSchema = z.object({
     empresaId: z.string().uuid(),
     fecha: z.string().min(1, 'La fecha es obligatoria'),
     periodo: z.string().min(1, 'El periodo es obligatorio'),
-    tipo: z.enum(['apertura', 'operacion', 'ajuste', 'cierre']),
+    // El cierre se genera solo desde /cierre-anual
+    tipo: z.enum(['apertura', 'operacion', 'ajuste']),
     conceptoGeneral: z.string().min(3, 'El concepto general es obligatorio'),
     creadoPor: z.string().uuid().optional(),
     detalles: z.array(DetalleAsientoSchema).min(2, 'El asiento requiere al menos 2 registros'),
@@ -39,7 +68,7 @@ contabilidadRouter.get('/asientos', async (req, res, next) => {
             return;
         }
 
-        let query = supabase
+        let query = res.locals.db
             .from('asientos_cabecera')
             .select(`
                 *,
@@ -82,9 +111,10 @@ contabilidadRouter.post('/asientos', async (req, res, next) => {
             return;
         }
 
-        // 2. Intentar llamar al stored procedure atómico fn_registrar_asiento
-        const rpcPayload = {
-            p_cabecera: {
+        // 2. Guardar de forma atómica (la base valida cuentas de movimiento y cuadre otra vez)
+        const asiento = await registrarAsiento(
+            res.locals.db,
+            {
                 empresa_id: body.empresaId,
                 fecha: body.fecha,
                 periodo: body.periodo,
@@ -92,62 +122,15 @@ contabilidadRouter.post('/asientos', async (req, res, next) => {
                 concepto_general: body.conceptoGeneral,
                 creado_por: body.creadoPor || null,
             },
-            p_detalles: body.detalles.map((d, index) => ({
+            body.detalles.map((d, index) => ({
                 cuenta_id: d.cuentaId,
                 debe: d.debe,
                 haber: d.haber,
                 orden: d.orden || index + 1,
-            })),
-        };
+            }))
+        );
 
-        const { data: rpcResult, error: rpcError } = await supabase.rpc('fn_registrar_asiento', rpcPayload);
-
-        if (rpcError) {
-            // Si el RPC no está disponible (ej. en local o test sin migración ejecutada en nube),
-            // ejecutar la inserción transaccional directa
-            const { data: ultAsiento } = await supabase
-                .from('asientos_cabecera')
-                .select('numero_asiento')
-                .eq('empresa_id', body.empresaId)
-                .eq('periodo', body.periodo)
-                .order('numero_asiento', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-            const nuevoNumero = (ultAsiento?.numero_asiento || 0) + 1;
-
-            const { data: cabecera, error: cabError } = await supabase
-                .from('asientos_cabecera')
-                .insert({
-                    empresa_id: body.empresaId,
-                    numero_asiento: nuevoNumero,
-                    fecha: body.fecha,
-                    periodo: body.periodo,
-                    tipo: body.tipo,
-                    concepto_general: body.conceptoGeneral,
-                    creado_por: body.creadoPor || null,
-                })
-                .select()
-                .single();
-
-            if (cabError) throw cabError;
-
-            const detallesToInsert = body.detalles.map((d, index) => ({
-                asiento_cabecera_id: cabecera.id,
-                cuenta_id: d.cuentaId,
-                debe: d.debe,
-                haber: d.haber,
-                orden: d.orden || index + 1,
-            }));
-
-            const { error: detError } = await supabase.from('asientos_detalle').insert(detallesToInsert);
-            if (detError) throw detError;
-
-            res.status(201).json({ success: true, data: cabecera });
-            return;
-        }
-
-        res.status(201).json({ success: true, data: rpcResult });
+        res.status(201).json({ success: true, data: asiento });
     } catch (err) {
         next(err);
     }
@@ -165,8 +148,23 @@ contabilidadRouter.post('/cierre-anual', async (req, res, next) => {
             return;
         }
 
+        // Un solo cierre por empresa y periodo (el índice único de 07_seguridad.sql cubre las carreras)
+        const { data: cierreExistente, error: ceError } = await res.locals.db
+            .from('asientos_cabecera')
+            .select('id')
+            .eq('empresa_id', empresaId)
+            .eq('periodo', periodo)
+            .eq('tipo', 'cierre')
+            .limit(1)
+            .maybeSingle();
+        if (ceError) throw ceError;
+        if (cierreExistente) {
+            res.status(409).json({ success: false, message: `Ya existe un asiento de cierre para el periodo ${periodo}.` });
+            return;
+        }
+
         // Obtener cuentas de la empresa
-        const { data: cuentasData, error: cError } = await supabase
+        const { data: cuentasData, error: cError } = await res.locals.db
             .from('plan_cuentas')
             .select('*')
             .eq('empresa_id', empresaId);
@@ -182,12 +180,12 @@ contabilidadRouter.post('/cierre-anual', async (req, res, next) => {
                 tipo: c.tipo,
                 naturaleza: c.naturaleza || (c.tipo === 'Activo' || c.tipo === 'Gastos' || c.tipo === 'Costos' ? 'deudora' : 'acreedora'),
                 estadoFinanciero: c.estado_financiero || (c.codigo.startsWith('4') || c.codigo.startsWith('5') ? 'resultados' : 'situacion_financiera'),
-                esMovimiento: c.es_movimiento,
+                esMovimiento: c.permite_movimiento,
             });
         }
 
         // Obtener transacciones del periodo excluyendo cierre
-        const { data: detallesData, error: dError } = await supabase
+        const { data: detallesData, error: dError } = await res.locals.db
             .from('asientos_detalle')
             .select('*, asientos_cabecera!inner(id, numero_asiento, fecha, periodo, tipo, concepto_general, empresa_id)')
             .eq('asientos_cabecera.empresa_id', empresaId)
@@ -208,56 +206,33 @@ contabilidadRouter.post('/cierre-anual', async (req, res, next) => {
         }));
 
         const mayor = calcularLibroMayor(detallesRows, cuentasMap, true);
-        const payloadCierre = generarAsientoCierrePayload(mayor, {
+        const cuentaResumen = [...cuentasMap.values()].find((c) => c.tipo === 'Cierre' && c.esMovimiento);
+        if (!cuentaResumen) {
+            res.status(400).json({ success: false, message: 'Falta una cuenta de tipo Cierre (ej. 6.1 Resumen de pérdidas y ganancias) con movimiento en el plan de cuentas.' });
+            return;
+        }
+        const asientosCierre = generarAsientosCierre(mayor, {
             empresaId,
             periodo,
             fecha,
             cuentaUtilidadId,
+            cuentaResumenId: cuentaResumen.id,
         });
 
-        // Registrar el asiento de cierre generado
-        const { data: ultAsiento } = await supabase
-            .from('asientos_cabecera')
-            .select('numero_asiento')
-            .eq('empresa_id', empresaId)
-            .eq('periodo', periodo)
-            .order('numero_asiento', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        const nuevoNumero = (ultAsiento?.numero_asiento || 0) + 1;
-
-        const { data: cabeceraCierre, error: cabError } = await supabase
-            .from('asientos_cabecera')
-            .insert({
-                empresa_id: empresaId,
-                numero_asiento: nuevoNumero,
-                fecha,
-                periodo,
-                tipo: 'cierre',
-                concepto_general: payloadCierre.cabecera.concepto_general,
-            })
-            .select()
-            .single();
-
-        if (cabError) throw cabError;
-
-        const detallesToInsert = payloadCierre.detalles.map(d => ({
-            asiento_cabecera_id: cabeceraCierre.id,
-            cuenta_id: d.cuenta_id,
-            debe: d.debe,
-            haber: d.haber,
-            orden: d.orden,
-        }));
-
-        const { error: detError } = await supabase.from('asientos_detalle').insert(detallesToInsert);
-        if (detError) throw detError;
+        // Los asientos de cierre se registran juntos (una transacción) con fn_registrar_cierre
+        let registrados;
+        const { data, error } = await res.locals.db.rpc('fn_registrar_cierre', { p_asientos: asientosCierre });
+        if (!error) registrados = data;
+        else if (!isMock) throw error;
+        else {
+            registrados = [];
+            for (const a of asientosCierre) registrados.push(await registrarAsiento(res.locals.db, a.cabecera, a.detalles));
+        }
 
         res.status(201).json({
             success: true,
-            message: 'Asiento de cierre generado exitosamente',
-            data: cabeceraCierre,
-            detallesCount: detallesToInsert.length,
+            message: `Cierre generado: ${asientosCierre.length} asientos`,
+            data: registrados,
         });
     } catch (err) {
         next(err);

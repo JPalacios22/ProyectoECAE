@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
-import { planCuentaSchema } from '../../../lib/validations/planCuenta';
+import { planCuentaSchema, atributosContables } from '../../../lib/validations/planCuenta';
 
 function calcularNivel(codigo: string): number {
   return codigo.split('.').length;
@@ -54,7 +54,7 @@ export const PUT: APIRoute = async ({ params, request, cookies }) => {
       );
     }
 
-    const { empresaId, codigo, nombre, tipo, permiteMovimiento, cuentaPadreId } = result.data;
+    const { empresaId, codigo, nombre, tipo, naturaleza, grupo, permiteMovimiento, cuentaPadreId } = result.data;
     const supabase = createSupabaseServerClient(request, cookies);
 
     // 1. Validar que el código no colisione con otra cuenta de la misma empresa
@@ -105,6 +105,7 @@ export const PUT: APIRoute = async ({ params, request, cookies }) => {
         codigo,
         nombre,
         tipo,
+        ...atributosContables(tipo, naturaleza, grupo),
         nivel: nivelCalculado,
         permite_movimiento: permiteMovimiento,
         cuenta_padre_id: cuentaPadreId || null

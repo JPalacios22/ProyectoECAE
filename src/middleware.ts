@@ -59,8 +59,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.perfil = perfilData as any;
   context.locals.rolNombre = rolNombre;
 
-  // Regla RBAC: Las rutas bajo /configuracion y /api/menu son exclusivas para Administradores
-  if (pathname.startsWith('/configuracion') || pathname.startsWith('/api/menu')) {
+  // Regla RBAC: Las rutas bajo /configuracion, /api/menu y /api/roles son exclusivas para Administradores
+  if (pathname.startsWith('/configuracion') || pathname.startsWith('/api/menu') || pathname.startsWith('/api/roles')) {
     if (rolNombre !== 'Administrador') {
       if (pathname.startsWith('/api/')) {
         return new Response(JSON.stringify({ error: 'Acceso denegado: Se requiere rol de Administrador.' }), {
@@ -70,6 +70,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
       }
       return context.redirect('/dashboard?error=unauthorized', 302);
     }
+  }
+
+  // Regla RBAC: el cierre del ejercicio es del Contador o el Administrador
+  if (pathname.startsWith('/contabilidad/cierre') && rolNombre !== 'Administrador' && rolNombre !== 'Contador') {
+    return context.redirect('/dashboard?error=unauthorized', 302);
   }
 
   return next();

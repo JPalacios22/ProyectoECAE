@@ -39,7 +39,7 @@ export interface Empresa {
   created_at: string;
 }
 
-export type TipoCuentaContable = 'Activo' | 'Pasivo' | 'Patrimonio' | 'Ingresos' | 'Gastos';
+export type TipoCuentaContable = 'Activo' | 'Pasivo' | 'Patrimonio' | 'Ingresos' | 'Gastos' | 'Costos' | 'Cierre';
 
 export interface PlanCuenta {
   id: string;
@@ -50,6 +50,8 @@ export interface PlanCuenta {
   nivel: number;
   permite_movimiento: boolean;
   cuenta_padre_id: string | null;
+  naturaleza?: 'deudora' | 'acreedora' | null;
+  grupo?: string | null;
   created_at: string;
   hijos?: PlanCuenta[];
 }

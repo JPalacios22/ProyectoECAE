@@ -70,7 +70,7 @@ class MockQueryBuilder {
         return this;
     }
 
-    async insert(records: any | any[]) {
+    insert(records: any | any[]) {
         const list = Array.isArray(records) ? records : [records];
         const rows = list.map((r) => ({
             id: r.id || `mock-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -81,13 +81,10 @@ class MockQueryBuilder {
         current.push(...rows);
         this.store.set(this.table, current);
 
-        return {
-            data: Array.isArray(records) ? rows : rows[0],
-            error: null,
-            select: () => ({
-                single: async () => ({ data: rows[0], error: null }),
-            }),
-        };
+        // Como supabase-js: se puede esperar directo o encadenar .select().single()
+        const result: any = Promise.resolve({ data: Array.isArray(records) ? rows : rows[0], error: null });
+        result.select = () => ({ single: async () => ({ data: rows[0], error: null }) });
+        return result;
     }
 
     async upsert(records: any | any[], opts?: any) {
@@ -149,15 +146,16 @@ class MockSupabaseClient {
     }
 }
 
-// Cliente exportado (Real en producción, Mock en pruebas si MOCK_DB=true)
 export const isMock = process.env.MOCK_DB === 'true';
-export const supabase = isMock
-    ? (new MockSupabaseClient() as any)
-    : createClient(supabaseUrl, supabaseAnonKey, {
-          auth: {
-              persistSession: false,
-              autoRefreshToken: false,
-          },
-      });
+const mockClient = isMock ? (new MockSupabaseClient() as any) : null;
+
+// Cliente por petición con el token del usuario: así Postgres aplica RLS como ese usuario.
+// En pruebas (MOCK_DB=true) se usa el mock en memoria compartido.
+export function clienteDelUsuario(token: string) {
+    return mockClient ?? createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+}
 
 export { supabaseUrl, supabaseAnonKey };

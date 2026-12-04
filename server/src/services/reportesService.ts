@@ -161,103 +161,93 @@ export function calcularBalanceComprobacion(
     };
 }
 
+// Balance de comprobación ajustado (hoja del Excel): antes de ajustes, columna de ajustes y saldos ajustados.
+// Los asientos de cierre no entran: el balance ajustado es anterior al cierre.
+export function calcularBalanceAjustado(
+    detalles: AsientoDetalleRow[],
+    cuentasMap: Map<string, CuentaReporte>
+) {
+    const sinCierre = detalles.filter((d) => d.tipoAsiento !== 'cierre');
+    const balance = (filas: AsientoDetalleRow[]) => calcularBalanceComprobacion(calcularLibroMayor(filas, cuentasMap));
+    return {
+        antesDeAjustes: balance(sinCierre.filter((d) => d.tipoAsiento !== 'ajuste')),
+        ajustes: balance(sinCierre.filter((d) => d.tipoAsiento === 'ajuste')),
+        ajustado: balance(sinCierre),
+    };
+}
+
+// Secciones del Estado de resultados del Excel Carchi, por grupo de la cuenta.
+// lado 'acreedor': ingreso (monto = haber − debe); 'deudor': costo o gasto (monto = debe − haber).
+const SECCIONES_RESULTADOS = {
+    'ingresos operacionales': ['ingresosOperacionales', 'acreedor'],
+    'otros ingresos operacionales': ['otrosIngresosOperacionales', 'acreedor'],
+    'ingresos no operacionales': ['otrosIngresos', 'acreedor'],
+    'costo de ventas': ['costoVentas', 'deudor'],
+    'gastos de administracion': ['gastosAdministracion', 'deudor'],
+    'gastos de ventas': ['gastosVentas', 'deudor'],
+    'gastos financieros': ['otrosGastos', 'deudor'],
+} as const;
+type SeccionResultados = (typeof SECCIONES_RESULTADOS)[keyof typeof SECCIONES_RESULTADOS][0];
+
+const normalizar = (texto: string) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+function seccionDeCuenta(cuenta: CuentaReporte) {
+    const porGrupo = SECCIONES_RESULTADOS[normalizar(cuenta.grupo || '') as keyof typeof SECCIONES_RESULTADOS];
+    if (porGrupo) return porGrupo;
+    // Sin grupo conocido: clase 4 es ingreso operacional y clase 5 gasto de administración
+    if (cuenta.codigo.startsWith('4')) return SECCIONES_RESULTADOS['ingresos operacionales'];
+    if (cuenta.codigo.startsWith('5')) return SECCIONES_RESULTADOS['gastos de administracion'];
+    return null; // clase 6 (cuenta de cierre) y demás: no se presentan
+}
+
 export function calcularEstadoResultados(
     mayorMap: Map<string, MayorCuentaResult>
 ): EstadoResultadosResult {
-    const ingresosOperacionales: RubroResultado[] = [];
-    const costoVentas: RubroResultado[] = [];
-    const gastosAdministracion: RubroResultado[] = [];
-    const gastosVentas: RubroResultado[] = [];
-    const otrosIngresos: RubroResultado[] = [];
-    const otrosGastos: RubroResultado[] = [];
+    const rubros: Record<SeccionResultados, RubroResultado[]> = {
+        ingresosOperacionales: [], otrosIngresosOperacionales: [], otrosIngresos: [],
+        costoVentas: [], gastosAdministracion: [], gastosVentas: [], otrosGastos: [],
+    };
+    const totales: Record<SeccionResultados, number> = {
+        ingresosOperacionales: 0, otrosIngresosOperacionales: 0, otrosIngresos: 0,
+        costoVentas: 0, gastosAdministracion: 0, gastosVentas: 0, otrosGastos: 0,
+    };
 
-    let totalIngresosOperacionales = 0;
-    let totalCostoVentas = 0;
-    let totalGastosAdministracion = 0;
-    let totalGastosVentas = 0;
-    let totalOtrosIngresos = 0;
-    let totalOtrosGastos = 0;
+    const entradas = [...mayorMap.values()].sort((a, b) =>
+        a.cuenta.codigo.localeCompare(b.cuenta.codigo, undefined, { numeric: true }));
 
-    for (const entry of mayorMap.values()) {
-        const { cuenta, saldoAcreedor, saldoDeudor } = entry;
-        const codigo = cuenta.codigo;
-        const nombre = cuenta.nombre;
-        const grupo = cuenta.grupo || '';
-
-        // Solo cuentas con saldo y del estado de resultados o clases 4, 5
-        if (cuenta.estadoFinanciero !== 'resultados' && !codigo.startsWith('4') && !codigo.startsWith('5')) {
-            continue;
-        }
-
-        // Ingresos operacionales (Ventas, etc. - naturaleza acreedora)
-        if (codigo.startsWith('4.1') || grupo.toLowerCase().includes('ingresos operacionales')) {
-            const monto = saldoAcreedor > 0 ? saldoAcreedor : saldoDeudor;
-            if (monto > 0) {
-                ingresosOperacionales.push({ codigo, nombre, monto });
-                totalIngresosOperacionales = round(totalIngresosOperacionales + monto);
-            }
-        }
-        // Costo de ventas (5.1 o grupo costo de ventas)
-        else if (codigo.startsWith('5.1') || grupo.toLowerCase().includes('costo de ventas')) {
-            const monto = saldoDeudor > 0 ? saldoDeudor : saldoAcreedor;
-            if (monto > 0) {
-                costoVentas.push({ codigo, nombre, monto });
-                totalCostoVentas = round(totalCostoVentas + monto);
-            }
-        }
-        // Gastos de administración (5.2 o 5.4 o grupo administración)
-        else if (codigo.startsWith('5.2') || grupo.toLowerCase().includes('administración') || grupo.toLowerCase().includes('administracion')) {
-            const monto = saldoDeudor > 0 ? saldoDeudor : saldoAcreedor;
-            if (monto > 0) {
-                gastosAdministracion.push({ codigo, nombre, monto });
-                totalGastosAdministracion = round(totalGastosAdministracion + monto);
-            }
-        }
-        // Gastos de ventas (5.3 o 5.5 o grupo ventas)
-        else if (codigo.startsWith('5.3') || grupo.toLowerCase().includes('ventas')) {
-            const monto = saldoDeudor > 0 ? saldoDeudor : saldoAcreedor;
-            if (monto > 0) {
-                gastosVentas.push({ codigo, nombre, monto });
-                totalGastosVentas = round(totalGastosVentas + monto);
-            }
-        }
-        // Otros ingresos (4.2 o no operacionales)
-        else if (codigo.startsWith('4.2') || grupo.toLowerCase().includes('no operacionales')) {
-            const monto = saldoAcreedor > 0 ? saldoAcreedor : saldoDeudor;
-            if (monto > 0) {
-                otrosIngresos.push({ codigo, nombre, monto });
-                totalOtrosIngresos = round(totalOtrosIngresos + monto);
-            }
-        }
-        // Otros gastos
-        else if (codigo.startsWith('5')) {
-            const monto = saldoDeudor > 0 ? saldoDeudor : saldoAcreedor;
-            if (monto > 0) {
-                otrosGastos.push({ codigo, nombre, monto });
-                totalOtrosGastos = round(totalOtrosGastos + monto);
-            }
-        }
+    for (const { cuenta, saldoAcreedor, saldoDeudor } of entradas) {
+        const seccion = seccionDeCuenta(cuenta);
+        if (!seccion) continue;
+        const [clave, lado] = seccion;
+        // Monto con signo: una devolución en ventas (saldo deudor en un ingreso) resta
+        const monto = round(lado === 'acreedor' ? saldoAcreedor - saldoDeudor : saldoDeudor - saldoAcreedor);
+        if (monto === 0) continue;
+        rubros[clave].push({ codigo: cuenta.codigo, nombre: cuenta.nombre, monto });
+        totales[clave] = round(totales[clave] + monto);
     }
 
-    const utilidadBruta = round(totalIngresosOperacionales - totalCostoVentas);
-    const totalGastosOperacionales = round(totalGastosAdministracion + totalGastosVentas);
-    const utilidadOperacional = round(utilidadBruta - totalGastosOperacionales);
-    const utilidadNeta = round(utilidadOperacional + totalOtrosIngresos - totalOtrosGastos);
+    const utilidadBruta = round(totales.ingresosOperacionales - totales.costoVentas);
+    const utilidadOperacional = round(
+        utilidadBruta + totales.otrosIngresosOperacionales - totales.gastosAdministracion - totales.gastosVentas
+    );
+    const utilidadNeta = round(utilidadOperacional + totales.otrosIngresos - totales.otrosGastos);
 
     return {
-        ingresosOperacionales,
-        totalIngresosOperacionales,
-        costoVentas,
-        totalCostoVentas,
+        ingresosOperacionales: rubros.ingresosOperacionales,
+        totalIngresosOperacionales: totales.ingresosOperacionales,
+        costoVentas: rubros.costoVentas,
+        totalCostoVentas: totales.costoVentas,
         utilidadBruta,
-        gastosAdministracion,
-        totalGastosAdministracion,
-        gastosVentas,
-        totalGastosVentas,
-        otrosIngresos,
-        totalOtrosIngresos,
-        otrosGastos,
-        totalOtrosGastos,
+        otrosIngresosOperacionales: rubros.otrosIngresosOperacionales,
+        totalOtrosIngresosOperacionales: totales.otrosIngresosOperacionales,
+        gastosAdministracion: rubros.gastosAdministracion,
+        totalGastosAdministracion: totales.gastosAdministracion,
+        gastosVentas: rubros.gastosVentas,
+        totalGastosVentas: totales.gastosVentas,
+        otrosIngresos: rubros.otrosIngresos,
+        totalOtrosIngresos: totales.otrosIngresos,
+        otrosGastos: rubros.otrosGastos,
+        totalOtrosGastos: totales.otrosGastos,
         utilidadOperacional,
         utilidadNeta,
     };
@@ -292,12 +282,11 @@ export function calcularSituacionFinanciera(
 
         // ACTIVOS (Clase 1)
         if (tipo === 'Activo' || codigo.startsWith('1')) {
-            const esReguladora = cuenta.naturaleza === 'acreedora';
-            // Si es cuenta reguladora (ej. depreciación acumulada o provisión), su saldo acreedor resta
-            const monto = esReguladora ? -saldoAcreedor : saldoDeudor;
+            // Saldo con signo: las reguladoras (depreciación, provisión) y un banco sobregirado restan
+            const monto = round(saldoDeudor - saldoAcreedor);
             if (monto === 0) continue;
 
-            const rubro: RubroBalance = { codigo, nombre, monto: Math.abs(monto), esReguladora };
+            const rubro: RubroBalance = { codigo, nombre, monto: Math.abs(monto), esReguladora: monto < 0 };
 
             if (grupo.includes('no corriente') || codigo.startsWith('1.2')) {
                 actNoCorrRubros.push(rubro);

@@ -51,8 +51,11 @@ const coreAccountingMenus: Menu[] = [
   { id: 'm-balance', titulo: 'Balance Comprobación', ruta: '/reportes/balance-comprobacion', icono: 'layout-dashboard', orden: 31, activo: true },
   { id: 'm-resultados', titulo: 'Estado Resultados', ruta: '/reportes/estado-resultados', icono: 'layout-dashboard', orden: 32, activo: true },
   { id: 'm-situacion', titulo: 'Situación Financiera', ruta: '/reportes/situacion-financiera', icono: 'building-2', orden: 33, activo: true },
-  { id: 'm-cierre', titulo: 'Cierre Contable', ruta: '/contabilidad/cierre', icono: 'shield-check', orden: 40, activo: true },
 ];
+// El cierre del ejercicio es del Contador o el Administrador
+if (rolNombre === 'Administrador' || rolNombre === 'Contador') {
+  coreAccountingMenus.push({ id: 'm-cierre', titulo: 'Cierre Contable', ruta: '/contabilidad/cierre', icono: 'shield-check', orden: 40, activo: true });
+}
 
 // Combinar menús evitando duplicados por ruta
 const rutasExistentes = new Set(menus.map(m => m.ruta));

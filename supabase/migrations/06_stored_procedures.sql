@@ -34,6 +34,14 @@ BEGIN
     v_concepto := p_cabecera->>'concepto_general';
     v_creado_por := (p_cabecera->>'creado_por')::UUID;
 
+    -- Roles: Auxiliar solo registra operaciones; apertura, ajustes y cierre son del Contador o Administrador
+    IF public.get_current_user_role() IS NULL THEN
+        RAISE EXCEPTION 'Usuario sin rol activo: no puede registrar asientos.';
+    END IF;
+    IF v_tipo <> 'operacion' AND public.get_current_user_role() NOT IN ('Administrador', 'Contador') THEN
+        RAISE EXCEPTION 'Solo el Contador o el Administrador pueden registrar asientos de %.', v_tipo;
+    END IF;
+
     IF jsonb_array_length(p_detalles) < 2 THEN
         RAISE EXCEPTION 'Un asiento contable debe tener al menos 2 registros (partida doble).';
     END IF;
@@ -45,9 +53,9 @@ BEGIN
         v_haber := COALESCE((v_detalle->>'haber')::NUMERIC, 0);
         v_cuenta_id := (v_detalle->>'cuenta_id')::UUID;
 
-        SELECT es_movimiento INTO v_es_movimiento FROM plan_cuentas WHERE id = v_cuenta_id;
+        SELECT permite_movimiento INTO v_es_movimiento FROM plan_cuentas WHERE id = v_cuenta_id AND empresa_id = v_empresa_id;
         IF v_es_movimiento IS NOT TRUE THEN
-            RAISE EXCEPTION 'La cuenta con ID % no es de movimiento y no puede recibir transacciones.', v_cuenta_id;
+            RAISE EXCEPTION 'La cuenta con ID % no es de movimiento o no pertenece a la empresa.', v_cuenta_id;
         END IF;
 
         v_suma_debe := v_suma_debe + v_debe;
@@ -99,6 +107,35 @@ BEGIN
     ) INTO v_result;
 
     RETURN v_result;
+END;
+$$;
+
+-- 1b. Cierre del ejercicio: varios asientos (ingresos, costos y gastos, traslado de la utilidad) en una sola transacción
+CREATE OR REPLACE FUNCTION fn_registrar_cierre(
+    p_asientos JSONB  -- arreglo de { "cabecera": {...}, "detalles": [...] }
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    v_cab JSONB := p_asientos->0->'cabecera';
+    v_item JSONB;
+    v_res JSONB := '[]'::JSONB;
+BEGIN
+    -- Serializa cierres simultáneos de la misma empresa y periodo
+    PERFORM pg_advisory_xact_lock(hashtext((v_cab->>'empresa_id') || ':' || (v_cab->>'periodo')));
+    IF EXISTS (
+        SELECT 1 FROM asientos_cabecera
+        WHERE empresa_id = (v_cab->>'empresa_id')::UUID AND periodo = v_cab->>'periodo' AND tipo = 'cierre'
+    ) THEN
+        RAISE EXCEPTION 'Ya existe un asiento de cierre para el periodo %.', v_cab->>'periodo';
+    END IF;
+
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_asientos)
+    LOOP
+        v_res := v_res || jsonb_build_array(fn_registrar_asiento(v_item->'cabecera', v_item->'detalles'));
+    END LOOP;
+    RETURN v_res;
 END;
 $$;
 
@@ -163,12 +200,12 @@ BEGIN
         IF v_costo_total <= 0 AND v_costo_unitario > 0 THEN
             v_costo_total := ROUND(v_cantidad * v_costo_unitario, 2);
         ELSIF v_costo_unitario <= 0 AND v_costo_total > 0 THEN
-            v_costo_unitario := ROUND(v_costo_total / v_cantidad, 4);
+            v_costo_unitario := ROUND(v_costo_total / v_cantidad, 2);
         END IF;
 
         v_saldo_cant := v_ult_cant + v_cantidad;
         v_saldo_costo_total := v_ult_costo_total + v_costo_total;
-        v_saldo_costo_unit := ROUND(v_saldo_costo_total / v_saldo_cant, 4);
+        v_saldo_costo_unit := ROUND(v_saldo_costo_total / v_saldo_cant, 2);
 
     ELSIF v_tipo_operacion = 'salida' THEN
         IF v_cantidad > v_ult_cant THEN
@@ -179,7 +216,7 @@ BEGIN
         v_costo_total := ROUND(v_cantidad * v_costo_unitario, 2);
         v_saldo_cant := v_ult_cant - v_cantidad;
         v_saldo_costo_total := v_ult_costo_total - v_costo_total;
-        v_saldo_costo_unit := CASE WHEN v_saldo_cant > 0 THEN ROUND(v_saldo_costo_total / v_saldo_cant, 4) ELSE 0 END;
+        v_saldo_costo_unit := CASE WHEN v_saldo_cant > 0 THEN ROUND(v_saldo_costo_total / v_saldo_cant, 2) ELSE 0 END;
 
     ELSIF v_tipo_operacion = 'devolucion_compra' THEN
         IF v_cantidad > v_ult_cant THEN
@@ -189,7 +226,7 @@ BEGIN
         v_costo_total := ROUND(v_cantidad * v_costo_unitario, 2);
         v_saldo_cant := v_ult_cant - v_cantidad;
         v_saldo_costo_total := v_ult_costo_total - v_costo_total;
-        v_saldo_costo_unit := CASE WHEN v_saldo_cant > 0 THEN ROUND(v_saldo_costo_total / v_saldo_cant, 4) ELSE 0 END;
+        v_saldo_costo_unit := CASE WHEN v_saldo_cant > 0 THEN ROUND(v_saldo_costo_total / v_saldo_cant, 2) ELSE 0 END;
     ELSE
         RAISE EXCEPTION 'Tipo de operación no válida: %', v_tipo_operacion;
     END IF;

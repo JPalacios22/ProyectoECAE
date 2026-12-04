@@ -6,8 +6,8 @@
 INSERT INTO public.roles (nombre, descripcion)
 VALUES
     ('Administrador', 'Control total del sistema contable, configuración de menús, usuarios y roles.'),
-    ('Contador', 'Gestión de empresas, catálogo de cuentas contables, parametrización y reportes.'),
-    ('Auxiliar', 'Consulta de cuentas, registros asistenciales y operaciones básicas.')
+    ('Contador', 'Empresas, plan de cuentas, asientos de apertura, operación y ajuste, kárdex, reportes y cierre del ejercicio.'),
+    ('Auxiliar', 'Registra asientos de operación y movimientos de kárdex; consulta plan de cuentas y reportes.')
 ON CONFLICT (nombre) DO UPDATE
 SET descripcion = EXCLUDED.descripcion;
 

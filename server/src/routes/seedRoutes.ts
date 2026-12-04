@@ -1,50 +1,70 @@
 import { Router } from 'express';
-import { supabase } from '../config/supabase.ts';
 
 export const seedRouter = Router();
 
-export const CUENTAS_CARCHI = [
-    { codigo: '1.1.1', nombre: 'Caja', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.2', nombre: 'Caja chica', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.3', nombre: 'Bancos', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.4', nombre: 'Inventario de mercaderías', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.5', nombre: 'Clientes', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.6', nombre: 'Provisión cuentas incobrables', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.7', nombre: 'Comisiones por cobrar', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.8', nombre: 'Anticipo de sueldos', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.9', nombre: 'IVA compras', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.12', nombre: 'Inventario suministros de oficina', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.1.13', nombre: 'Seguros prepagados', grupo: 'Activo corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.2.1', nombre: 'Muebles y enseres', grupo: 'Activo no corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.2.2', nombre: 'Depreciación acumulada muebles', grupo: 'Activo no corriente', tipo: 'Activo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.2.3', nombre: 'Equipo de computación', grupo: 'Activo no corriente', tipo: 'Activo', naturaleza: 'deudora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '1.2.4', nombre: 'Depreciación acumulada equipo computación', grupo: 'Activo no corriente', tipo: 'Activo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.1', nombre: 'Proveedores', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.2', nombre: 'Préstamo bancario por pagar', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.3', nombre: 'IVA ventas', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.4', nombre: 'Retención en la fuente por pagar', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.5', nombre: 'Beneficios sociales por pagar', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.6', nombre: '15% participación trabajadores', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.1.7', nombre: '25% impuesto a la renta', grupo: 'Pasivo corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '2.2.1', nombre: 'Hipotecas por pagar', grupo: 'Pasivo no corriente', tipo: 'Pasivo', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '3.1.1', nombre: 'Capital social', grupo: 'Patrimonio', tipo: 'Patrimonio', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '3.2.1', nombre: 'Reserva legal', grupo: 'Patrimonio', tipo: 'Patrimonio', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '3.4.3', nombre: 'Utilidad del ejercicio', grupo: 'Patrimonio', tipo: 'Patrimonio', naturaleza: 'acreedora', estado_financiero: 'situacion_financiera', es_movimiento: true },
-    { codigo: '4.1.1', nombre: 'Ventas', grupo: 'Ingresos operacionales', tipo: 'Ingresos', naturaleza: 'acreedora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '4.1.2', nombre: 'Comisiones ganadas', grupo: 'Otros ingresos operacionales', tipo: 'Ingresos', naturaleza: 'acreedora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '4.2.1', nombre: 'Intereses ganados', grupo: 'Ingresos no operacionales', tipo: 'Ingresos', naturaleza: 'acreedora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.1.1', nombre: 'Costo de ventas', grupo: 'Costo de ventas', tipo: 'Costos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.1', nombre: 'Gasto sueldos', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.2', nombre: 'Gasto arriendo', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.3', nombre: 'Gasto suministros oficina', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.4', nombre: 'Gasto seguros', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.5', nombre: 'Gasto depreciación muebles', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.6', nombre: 'Gasto depreciación equipo computación', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.2.7', nombre: 'Gasto cuentas incobrables', grupo: 'Gastos de administración', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.3.1', nombre: 'Gasto comisiones vendedores', grupo: 'Gastos de ventas', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '5.3.2', nombre: 'Gasto publicidad', grupo: 'Gastos de ventas', tipo: 'Gastos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
-    { codigo: '6.1', nombre: 'Resumen de pérdidas y ganancias', grupo: 'Cierre', tipo: 'Costos', naturaleza: 'deudora', estado_financiero: 'resultados', es_movimiento: true },
+// Plan de cuentas de la hoja "Plan de Cuentas" del Excel Carchi: [código, cuenta, grupo, naturaleza]
+const PLAN_CARCHI: Array<[string, string, string, 'deudora' | 'acreedora']> = [
+    ['1.1.1', 'Caja', 'Activo corriente', 'deudora'],
+    ['1.1.2', 'Caja chica', 'Activo corriente', 'deudora'],
+    ['1.1.3', 'Bancos', 'Activo corriente', 'deudora'],
+    ['1.1.4', 'Inventario de mercaderías', 'Activo corriente', 'deudora'],
+    ['1.1.5', 'Clientes', 'Activo corriente', 'deudora'],
+    ['1.1.6', 'Provisión cuentas incobrables', 'Activo corriente', 'acreedora'],
+    ['1.1.7', 'Comisiones por cobrar', 'Activo corriente', 'deudora'],
+    ['1.1.8', 'Anticipo de sueldos', 'Activo corriente', 'deudora'],
+    ['1.1.9', 'IVA compras', 'Activo corriente', 'deudora'],
+    ['1.1.12', 'Inventario suministros de oficina', 'Activo corriente', 'deudora'],
+    ['1.1.13', 'Seguros prepagados', 'Activo corriente', 'deudora'],
+    ['1.2.1', 'Muebles de oficina', 'Activo no corriente', 'deudora'],
+    ['1.2.2', 'Depreciación acumulada muebles', 'Activo no corriente', 'acreedora'],
+    ['1.2.3', 'Equipos de computación', 'Activo no corriente', 'deudora'],
+    ['1.2.4', 'Depreciación acumulada equipos', 'Activo no corriente', 'acreedora'],
+    ['1.2.5', 'Vehículos', 'Activo no corriente', 'deudora'],
+    ['2.1.1', 'Aporte individual IESS por pagar', 'Pasivo corriente', 'acreedora'],
+    ['2.1.2', 'Aporte patronal IESS por pagar', 'Pasivo corriente', 'acreedora'],
+    ['2.1.3', 'Retenciones judiciales', 'Pasivo corriente', 'acreedora'],
+    ['2.1.4', 'IVA ventas', 'Pasivo corriente', 'acreedora'],
+    ['2.1.7', 'Proveedores', 'Pasivo corriente', 'acreedora'],
+    ['2.1.8', 'Cuentas por pagar', 'Pasivo corriente', 'acreedora'],
+    ['2.1.9', 'Documentos por pagar', 'Pasivo corriente', 'acreedora'],
+    ['2.2.1', 'Préstamo bancario a largo plazo', 'Pasivo no corriente', 'acreedora'],
+    ['3.1.1', 'Capital', 'Patrimonio', 'acreedora'],
+    ['3.3.1', 'Donaciones de capital', 'Patrimonio', 'acreedora'],
+    ['3.4.3', 'Utilidad del ejercicio', 'Patrimonio', 'acreedora'],
+    ['4.1.1', 'Ventas', 'Ingresos operacionales', 'acreedora'],
+    ['4.1.2', 'Comisiones ganadas', 'Otros ingresos operacionales', 'acreedora'],
+    ['4.2.1', 'Intereses ganados', 'Ingresos no operacionales', 'acreedora'],
+    ['5.1.1', 'Sueldos', 'Gastos de administración', 'deudora'],
+    ['5.1.2', 'Aporte patronal', 'Gastos de administración', 'deudora'],
+    ['5.1.3', 'Decimotercer sueldo', 'Gastos de administración', 'deudora'],
+    ['5.1.4', 'Arriendos pagados', 'Gastos de administración', 'deudora'],
+    ['5.1.6', 'Servicios básicos', 'Gastos de administración', 'deudora'],
+    ['5.1.7', 'Suministros de oficina', 'Gastos de administración', 'deudora'],
+    ['5.1.8', 'Cuentas incobrables', 'Gastos de administración', 'deudora'],
+    ['5.1.9', 'Depreciación muebles de oficina', 'Gastos de administración', 'deudora'],
+    ['5.1.10', 'Depreciación equipos de computación', 'Gastos de administración', 'deudora'],
+    ['5.2.1', 'Publicidad', 'Gastos de ventas', 'deudora'],
+    ['5.3.1', 'Intereses pagados', 'Gastos financieros', 'deudora'],
+    ['5.3.2', 'Servicios bancarios', 'Gastos financieros', 'deudora'],
+    ['5.4.1', 'Costo de ventas', 'Costo de ventas', 'deudora'],
+    ['6.1', 'Resumen de pérdidas y ganancias', 'Cuenta de cierre', 'acreedora'],
 ];
+
+// Regla del Excel: 1-3 → situación financiera; 4-5 → resultados; 6 → cuenta de cierre (no se presenta).
+function tipoDeCuenta(codigo: string): string {
+    if (codigo.startsWith('5.4')) return 'Costos';
+    return ({ '1': 'Activo', '2': 'Pasivo', '3': 'Patrimonio', '4': 'Ingresos', '5': 'Gastos', '6': 'Cierre' } as Record<string, string>)[codigo[0]];
+}
+
+export const CUENTAS_CARCHI = PLAN_CARCHI.map(([codigo, nombre, grupo, naturaleza]) => ({
+    codigo,
+    nombre,
+    grupo,
+    tipo: tipoDeCuenta(codigo),
+    naturaleza,
+    estado_financiero: codigo[0] === '4' || codigo[0] === '5' || codigo[0] === '6' ? 'resultados' : 'situacion_financiera',
+    permite_movimiento: true,
+}));
 
 export const PRODUCTOS_CARCHI = [
     { codigo: 'REF-001', nombre: 'Refrigeradora Ecasa 12 pies' },
@@ -69,31 +89,31 @@ seedRouter.post('/carchi', async (req, res, next) => {
             tipo: c.tipo,
             naturaleza: c.naturaleza,
             estado_financiero: c.estado_financiero,
-            es_movimiento: c.es_movimiento,
+            permite_movimiento: c.permite_movimiento,
             nivel: c.codigo.split('.').length,
         }));
 
-        const { error: cError } = await supabase
+        const { error: cError } = await res.locals.db
             .from('plan_cuentas')
             .upsert(cuentasToUpsert, { onConflict: 'empresa_id,codigo' });
         if (cError) throw cError;
 
         // 2. Poblar productos
-        const { data: invCuenta } = await supabase
+        const { data: invCuenta } = await res.locals.db
             .from('plan_cuentas')
             .select('id')
             .eq('empresa_id', empresaId)
             .eq('codigo', '1.1.4')
             .maybeSingle();
 
-        const { data: costoCuenta } = await supabase
+        const { data: costoCuenta } = await res.locals.db
             .from('plan_cuentas')
             .select('id')
             .eq('empresa_id', empresaId)
-            .eq('codigo', '5.1.1')
+            .eq('codigo', '5.4.1')
             .maybeSingle();
 
-        const { data: ventaCuenta } = await supabase
+        const { data: ventaCuenta } = await res.locals.db
             .from('plan_cuentas')
             .select('id')
             .eq('empresa_id', empresaId)
@@ -109,7 +129,7 @@ seedRouter.post('/carchi', async (req, res, next) => {
             cuenta_ingreso_id: ventaCuenta?.id || null,
         }));
 
-        const { error: pError } = await supabase
+        const { error: pError } = await res.locals.db
             .from('productos')
             .upsert(productosToUpsert, { onConflict: 'empresa_id,codigo' });
         if (pError) throw pError;

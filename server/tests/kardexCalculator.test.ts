@@ -62,7 +62,8 @@ function runKardexTests() {
     });
     assertEqual(m4.saldoCantidad, 15, 'Saldo cant post-venta');
     assertEqual(m4.costoUnitario, m3.saldoCostoUnitario, 'Costo de venta unitario igual al promedio anterior');
-    assertEqual(m4.saldoCostoUnitario, m3.saldoCostoUnitario, 'Costo unitario de existencia se mantiene');
+    // Regla del Excel: costo promedio = saldo total ÷ saldo cantidad, redondeado a 2 decimales
+    assertEqual(m4.saldoCostoUnitario, Math.round((m4.saldoCostoTotal / m4.saldoCantidad) * 100) / 100, 'Costo promedio recalculado a 2 decimales');
 
     // 5. Validación de error: Intento de vender más de la existencia (16 unidades con saldo 15)
     let caughtError = false;

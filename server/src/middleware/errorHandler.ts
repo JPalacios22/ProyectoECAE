@@ -26,7 +26,11 @@ export function errorHandler(
             err.message.includes('descuadrado') ||
             err.message.includes('Stock insuficiente') ||
             err.message.includes('no es de movimiento') ||
-            err.message.includes('partida doble');
+            err.message.includes('partida doble') ||
+            err.message.includes('Ya existe un asiento de cierre') ||
+            err.message.includes('Solo el Contador') ||
+            err.message.includes('sin rol activo') ||
+            err.message.includes('row-level security');
 
         const status = isClientError ? 400 : 500;
         res.status(status).json({

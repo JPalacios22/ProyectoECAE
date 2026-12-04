@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
-import { planCuentaSchema } from '../../../lib/validations/planCuenta';
+import { planCuentaSchema, atributosContables } from '../../../lib/validations/planCuenta';
 
 // Función para determinar el nivel jerárquico según la notación por puntos
 function calcularNivel(codigo: string): number {
@@ -58,7 +58,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       );
     }
 
-    const { empresaId, codigo, nombre, tipo, permiteMovimiento, cuentaPadreId } = result.data;
+    const { empresaId, codigo, nombre, tipo, naturaleza, grupo, permiteMovimiento, cuentaPadreId } = result.data;
     const supabase = createSupabaseServerClient(request, cookies);
 
     // 1. Validar que no exista el código en esta empresa
@@ -97,6 +97,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         codigo,
         nombre,
         tipo,
+        ...atributosContables(tipo, naturaleza, grupo),
         nivel: nivelCalculado,
         permite_movimiento: permiteMovimiento,
         cuenta_padre_id: parentId

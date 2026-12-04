@@ -1,13 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { supabase } from '../config/supabase.ts';
 
 export const productosRouter = Router();
 
 const ProductoSchema = z.object({
     empresaId: z.string().uuid(),
-    codigo: z.string().min(1, 'El código es obligatorio'),
-    nombre: z.string().min(1, 'El nombre es obligatorio'),
+    codigo: z.string().trim().min(1, 'El código es obligatorio'),
+    nombre: z.string().trim().min(1, 'El nombre es obligatorio'),
     cuentaInventarioId: z.string().uuid().optional().nullable(),
     cuentaCostoId: z.string().uuid().optional().nullable(),
     cuentaIngresoId: z.string().uuid().optional().nullable(),
@@ -22,7 +21,7 @@ productosRouter.get('/', async (req, res, next) => {
             return;
         }
 
-        const { data, error } = await supabase
+        const { data, error } = await res.locals.db
             .from('productos')
             .select('*')
             .eq('empresa_id', empresaId)
@@ -40,7 +39,7 @@ productosRouter.post('/', async (req, res, next) => {
     try {
         const body = ProductoSchema.parse(req.body);
 
-        const { data, error } = await supabase
+        const { data, error } = await res.locals.db
             .from('productos')
             .insert({
                 empresa_id: body.empresaId,
@@ -53,6 +52,10 @@ productosRouter.post('/', async (req, res, next) => {
             .select()
             .single();
 
+        if (error?.code === '23505') {
+            res.status(409).json({ success: false, message: `Ya existe un producto con el código ${body.codigo}.` });
+            return;
+        }
         if (error) throw error;
         res.status(201).json({ success: true, data });
     } catch (err) {

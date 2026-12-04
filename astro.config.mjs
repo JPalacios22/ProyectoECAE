@@ -11,6 +11,8 @@ export default defineConfig({
   }),
   integrations: [react()],
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    // @astrojs/react-renderer importa react-dom/client (CJS); sin pre-bundle las islas React no hidratan en dev
+    optimizeDeps: { include: ['react-dom/client'] }
   }
 });

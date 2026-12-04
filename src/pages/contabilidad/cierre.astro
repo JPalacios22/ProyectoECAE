@@ -3,7 +3,7 @@ import DashboardLayout from '../../layouts/DashboardLayout.astro';
 import ReporteHeader from '../../components/reportes/ReporteHeader.astro';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 import { calcularLibroMayor, calcularEstadoResultados } from '../../../server/src/services/reportesService';
-import { generarAsientoCierrePayload } from '../../../server/src/services/cierreService';
+import { generarAsientosCierre } from '../../../server/src/services/cierreService';
 import type { CuentaReporte, AsientoDetalleRow } from '../../../server/src/types/reporting';
 
 const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
@@ -21,8 +21,13 @@ const selectedEmpresaId = cookieEmpresaId || (empresas.length > 0 ? empresas[0].
 const currentEmpresa = empresas.find((e) => e.id === selectedEmpresaId);
 
 const periodo = Astro.url.searchParams.get('periodo') || '2026-12';
+const [anio, mes] = periodo.split('-').map(Number);
+// Último día real del mes (día 0 del mes siguiente)
+const fechaCierre = `${periodo}-${String(new Date(anio, mes, 0).getDate()).padStart(2, '0')}`;
 
-let simulacionCierre: any = null;
+let simulacionCierre: ReturnType<typeof generarAsientosCierre> | null = null;
+let cuentaResumenId = '';
+const nombresCuenta = new Map<string, string>();
 let cuentaUtilidadId = '';
 let yaCerrado = false;
 
@@ -34,6 +39,7 @@ if (selectedEmpresaId) {
     .eq('empresa_id', selectedEmpresaId)
     .eq('periodo', periodo)
     .eq('tipo', 'cierre')
+    .limit(1)
     .maybeSingle();
 
   if (asientoCierreExistente) {
@@ -62,6 +68,8 @@ if (selectedEmpresaId) {
     if (c.codigo === '3.4.3' || c.nombre.toLowerCase().includes('utilidad del ejercicio')) {
       cuentaUtilidadId = c.id;
     }
+    if (c.tipo === 'Cierre' && c.permite_movimiento) cuentaResumenId = c.id;
+    nombresCuenta.set(c.id, `${c.codigo} — ${c.nombre}`);
   }
 
   const { data: rawDetalles } = await supabase
@@ -88,13 +96,14 @@ if (selectedEmpresaId) {
 
   const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
 
-  if (cuentaUtilidadId) {
+  if (cuentaUtilidadId && cuentaResumenId) {
     try {
-      simulacionCierre = generarAsientoCierrePayload(mayorMap, {
+      simulacionCierre = generarAsientosCierre(mayorMap, {
         empresaId: selectedEmpresaId,
         periodo,
-        fecha: `${periodo}-31`,
+        fecha: fechaCierre,
         cuentaUtilidadId,
+        cuentaResumenId,
       });
     } catch (e) {
       // Sin movimientos en resultados
@@ -109,7 +118,7 @@ if (selectedEmpresaId) {
       titulo="Proceso de Cierre de Cuentas de Resultados"
       subtitulo="Liquidación de Cuentas Temporales (Ingresos y Gastos) contra Utilidad del Ejercicio"
       empresaNombre={currentEmpresa ? currentEmpresa.razon_social : undefined}
-      ruc={currentEmpresa ? currentEmpresa.ruc : undefined}
+      ruc={currentEmpresa ? currentEmpresa.ruc_nit : undefined}
       periodo={periodo}
     />
 
@@ -127,50 +136,57 @@ if (selectedEmpresaId) {
       </div>
     )}
 
+    {(!cuentaUtilidadId || !cuentaResumenId) && (
+      <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800">
+        El plan de cuentas necesita una cuenta de Patrimonio "Utilidad del ejercicio" (ej. 3.4.3) y una cuenta de tipo Cierre con movimiento (ej. 6.1 Resumen de pérdidas y ganancias).
+      </div>
+    )}
+
     {simulacionCierre ? (
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
         <div class="border-b border-slate-200 pb-3 flex justify-between items-center">
           <div>
-            <h2 class="text-sm font-bold text-slate-800">Simulación del Asiento de Cierre</h2>
+            <h2 class="text-sm font-bold text-slate-800">Simulación de los Asientos de Cierre</h2>
             <p class="text-xs text-slate-500">
-              Este proceso generará automáticamente el siguiente asiento compensatorio en el Libro Diario:
+              Como en la hoja "Cierre": ingresos y gastos se cierran contra 6.1 Resumen de pérdidas y ganancias, y su saldo pasa a 3.4.3 Utilidad del ejercicio.
             </p>
           </div>
           <span class="text-xs font-bold px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
-            {simulacionCierre.detalles.length} Cuentas a Liquidar
+            {simulacionCierre.length} asientos
           </span>
         </div>
 
-        <div class="overflow-x-auto rounded border border-slate-200">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-              <tr>
-                <th class="py-2 px-3 w-12 text-center">#</th>
-                <th class="py-2 px-3">Cuenta ID</th>
-                <th class="py-2 px-3 w-32 text-right">Debe ($)</th>
-                <th class="py-2 px-3 w-32 text-right">Haber ($)</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 font-mono">
-              {simulacionCierre.detalles.map((d: any, idx: number) => (
-                <tr class="hover:bg-slate-50/50">
-                  <td class="py-1.5 px-3 text-center text-slate-400 font-sans">{idx + 1}</td>
-                  <td class="py-1.5 px-3 font-sans text-slate-700">{d.cuenta_id}</td>
-                  <td class="py-1.5 px-3 text-right text-slate-900 font-bold">
-                    {d.debe > 0 ? `$${d.debe.toFixed(2)}` : ''}
-                  </td>
-                  <td class="py-1.5 px-3 text-right text-slate-900 font-bold">
-                    {d.haber > 0 ? `$${d.haber.toFixed(2)}` : ''}
-                  </td>
+        {simulacionCierre.map((asiento) => (
+          <div class="overflow-x-auto rounded border border-slate-200">
+            <p class="px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 border-b border-slate-200">{asiento.cabecera.concepto_general}</p>
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-500 font-semibold border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Cuenta</th>
+                  <th class="py-2 px-3 w-32 text-right">Debe ($)</th>
+                  <th class="py-2 px-3 w-32 text-right">Haber ($)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody class="divide-y divide-slate-100 font-mono">
+                {asiento.detalles.map((d) => (
+                  <tr class="hover:bg-slate-50/50">
+                    <td class="py-1.5 px-3 font-sans text-slate-700">{nombresCuenta.get(d.cuenta_id) ?? d.cuenta_id}</td>
+                    <td class="py-1.5 px-3 text-right text-slate-900 font-bold">{d.debe > 0 ? `$${d.debe.toFixed(2)}` : ''}</td>
+                    <td class="py-1.5 px-3 text-right text-slate-900 font-bold">{d.haber > 0 ? `$${d.haber.toFixed(2)}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
 
         <div class="flex justify-end pt-4 border-t border-slate-100">
           <button
             id="btnEjecutarCierre"
+            data-empresa-id={selectedEmpresaId}
+            data-periodo={periodo}
+            data-fecha={fechaCierre}
+            data-cuenta-utilidad-id={cuentaUtilidadId}
             disabled={yaCerrado}
             class={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${
               yaCerrado
@@ -191,6 +207,8 @@ if (selectedEmpresaId) {
 </DashboardLayout>
 
 <script>
+  import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
+
   const btn = document.getElementById('btnEjecutarCierre');
   if (btn) {
     btn.addEventListener('click', async () => {
@@ -202,16 +220,11 @@ if (selectedEmpresaId) {
       btn.textContent = 'Procesando cierre en lote...';
 
       try {
-        const empresaId = document.cookie.split('; ').find(row => row.startsWith('contasys_empresa_activa='))?.split('=')[1];
-        const res = await fetch('/api/contabilidad/cierre-anual', {
+        const { empresaId, periodo, fecha, cuentaUtilidadId } = btn.dataset;
+        const res = await fetch(`${API_BASE_URL}/contabilidad/cierre-anual`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            empresaId,
-            periodo: '2026-12',
-            fecha: '2026-12-31',
-            cuentaUtilidadId: '3.4.3',
-          })
+          headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+          body: JSON.stringify({ empresaId, periodo, fecha, cuentaUtilidadId })
         });
 
         const data = await res.json();

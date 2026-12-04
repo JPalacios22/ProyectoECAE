@@ -71,14 +71,8 @@ BEGIN
         -- El primer usuario del sistema se convierte automáticamente en Administrador
         SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Administrador' LIMIT 1;
     ELSE
-        -- Si viene un rol especificado en los metadatos y existe, se asigna; de lo contrario se asigna 'Auxiliar'
-        IF NEW.raw_user_meta_data->>'rol_id' IS NOT NULL THEN
-            SELECT id INTO v_rol_id FROM public.roles WHERE id = (NEW.raw_user_meta_data->>'rol_id')::UUID;
-        END IF;
-
-        IF v_rol_id IS NULL THEN
-            SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Auxiliar' LIMIT 1;
-        END IF;
+        -- Nunca confiar en un rol enviado al registrarse: todo usuario nuevo es 'Auxiliar'
+        SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Auxiliar' LIMIT 1;
     END IF;
 
     -- Si aún no existe el rol en la tabla, buscar cualquier rol disponible como fallback

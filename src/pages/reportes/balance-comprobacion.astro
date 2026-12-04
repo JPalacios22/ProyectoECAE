@@ -2,7 +2,7 @@
 import DashboardLayout from '../../layouts/DashboardLayout.astro';
 import ReporteHeader from '../../components/reportes/ReporteHeader.astro';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
-import { calcularLibroMayor, calcularBalanceComprobacion } from '../../../server/src/services/reportesService';
+import { calcularBalanceAjustado } from '../../../server/src/services/reportesService';
 import type { CuentaReporte, AsientoDetalleRow } from '../../../server/src/types/reporting';
 
 const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
@@ -21,15 +21,7 @@ const currentEmpresa = empresas.find((e) => e.id === selectedEmpresaId);
 
 const periodo = Astro.url.searchParams.get('periodo') || '2026-12';
 
-let balanceResult: any = {
-  filas: [],
-  totalDebe: 0,
-  totalHaber: 0,
-  totalSaldoDeudor: 0,
-  totalSaldoAcreedor: 0,
-  cuadraSumas: true,
-  cuadraSaldos: true,
-};
+let balance = calcularBalanceAjustado([], new Map());
 
 if (selectedEmpresaId) {
   const { data: rawCuentas } = await supabase
@@ -73,9 +65,12 @@ if (selectedEmpresaId) {
     haber: Number(d.haber) || 0,
   }));
 
-  const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
-  balanceResult = calcularBalanceComprobacion(mayorMap);
+  balance = calcularBalanceAjustado(detallesRows, cuentasMap);
 }
+const balanceResult = balance.ajustado;
+const antesPorCuenta = new Map(balance.antesDeAjustes.filas.map((f) => [f.cuenta.id, f]));
+const ajustePorCuenta = new Map(balance.ajustes.filas.map((f) => [f.cuenta.id, f]));
+const monto = (v: number | undefined) => (v ? `$${v.toFixed(2)}` : '');
 ---
 
 <DashboardLayout title="Balance de Comprobación Ajustado | ContaSys">
@@ -84,7 +79,7 @@ if (selectedEmpresaId) {
       titulo="Balance de Comprobación Ajustado"
       subtitulo="Verificación de Sumas y Saldos según el Principio de Partida Doble"
       empresaNombre={currentEmpresa ? currentEmpresa.razon_social : undefined}
-      ruc={currentEmpresa ? currentEmpresa.ruc : undefined}
+      ruc={currentEmpresa ? currentEmpresa.ruc_nit : undefined}
       periodo={periodo}
     />
 
@@ -115,69 +110,68 @@ if (selectedEmpresaId) {
       </div>
     </div>
 
-    <!-- Tabla Balance de Comprobación -->
+    <!-- Tabla con los tres bloques de la hoja "Balance Comprobación Ajustado" del Excel -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-xs text-left">
           <thead>
             <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
-              <th rowSpan={2} class="py-2.5 px-3 w-28 border-r border-slate-200">Código</th>
-              <th rowSpan={2} class="py-2.5 px-3 border-r border-slate-200">Cuenta Contable</th>
-              <th colSpan={2} class="py-1.5 px-3 text-center border-r border-slate-200 bg-slate-50">SUMAS (USD)</th>
-              <th colSpan={2} class="py-1.5 px-3 text-center bg-emerald-50/60 text-emerald-900">SALDOS AJUSTADOS (USD)</th>
+              <th rowSpan={2} class="py-2.5 px-3 w-20 border-r border-slate-200">Código</th>
+              <th rowSpan={2} class="py-2.5 px-3 border-r border-slate-200">Cuenta</th>
+              <th colSpan={4} class="py-1.5 px-3 text-center border-r border-slate-200 bg-slate-50">Antes de ajustes</th>
+              <th colSpan={2} class="py-1.5 px-3 text-center border-r border-slate-200 bg-amber-50/60 text-amber-900">Ajustes</th>
+              <th colSpan={2} class="py-1.5 px-3 text-center bg-emerald-50/60 text-emerald-900">Balance ajustado</th>
             </tr>
             <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-              <th class="py-1.5 px-3 text-right w-36">Debe</th>
-              <th class="py-1.5 px-3 text-right w-36 border-r border-slate-200">Haber</th>
-              <th class="py-1.5 px-3 text-right w-36">Deudor</th>
-              <th class="py-1.5 px-3 text-right w-36">Acreedor</th>
+              <th class="py-1.5 px-2 text-right">Sumas debe</th>
+              <th class="py-1.5 px-2 text-right">Sumas haber</th>
+              <th class="py-1.5 px-2 text-right">Saldo deudor</th>
+              <th class="py-1.5 px-2 text-right border-r border-slate-200">Saldo acreedor</th>
+              <th class="py-1.5 px-2 text-right">Debe</th>
+              <th class="py-1.5 px-2 text-right border-r border-slate-200">Haber</th>
+              <th class="py-1.5 px-2 text-right">Saldo deudor</th>
+              <th class="py-1.5 px-2 text-right">Saldo acreedor</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-mono">
             {balanceResult.filas.length === 0 ? (
               <tr>
-                <td colSpan={6} class="py-8 text-center text-slate-400 font-sans">
+                <td colSpan={10} class="py-8 text-center text-slate-400 font-sans">
                   No hay movimientos registrados para calcular el Balance de Comprobación.
                 </td>
               </tr>
             ) : (
-              balanceResult.filas.map((f: any) => (
-                <tr class="hover:bg-slate-50/70">
-                  <td class="py-2 px-3 text-slate-500 font-semibold">{f.cuenta.codigo}</td>
-                  <td class="py-2 px-3 font-sans font-medium text-slate-900">{f.cuenta.nombre}</td>
-                  <td class="py-2 px-3 text-right text-slate-700">
-                    {f.sumaDebe > 0 ? `$${f.sumaDebe.toFixed(2)}` : ''}
-                  </td>
-                  <td class="py-2 px-3 text-right text-slate-700 border-r border-slate-100">
-                    {f.sumaHaber > 0 ? `$${f.sumaHaber.toFixed(2)}` : ''}
-                  </td>
-                  <td class="py-2 px-3 text-right font-bold text-slate-900 bg-emerald-50/20">
-                    {f.saldoDeudor > 0 ? `$${f.saldoDeudor.toFixed(2)}` : ''}
-                  </td>
-                  <td class="py-2 px-3 text-right font-bold text-slate-900 bg-emerald-50/20">
-                    {f.saldoAcreedor > 0 ? `$${f.saldoAcreedor.toFixed(2)}` : ''}
-                  </td>
-                </tr>
-              ))
+              balanceResult.filas.map((f) => {
+                const antes = antesPorCuenta.get(f.cuenta.id);
+                const ajuste = ajustePorCuenta.get(f.cuenta.id);
+                return (
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="py-2 px-3 text-slate-500 font-semibold">{f.cuenta.codigo}</td>
+                    <td class="py-2 px-3 font-sans font-medium text-slate-900">{f.cuenta.nombre}</td>
+                    <td class="py-2 px-2 text-right text-slate-700">{monto(antes?.sumaDebe)}</td>
+                    <td class="py-2 px-2 text-right text-slate-700">{monto(antes?.sumaHaber)}</td>
+                    <td class="py-2 px-2 text-right text-slate-700">{monto(antes?.saldoDeudor)}</td>
+                    <td class="py-2 px-2 text-right text-slate-700 border-r border-slate-100">{monto(antes?.saldoAcreedor)}</td>
+                    <td class="py-2 px-2 text-right text-amber-800">{monto(ajuste?.sumaDebe)}</td>
+                    <td class="py-2 px-2 text-right text-amber-800 border-r border-slate-100">{monto(ajuste?.sumaHaber)}</td>
+                    <td class="py-2 px-2 text-right font-bold text-slate-900 bg-emerald-50/20">{monto(f.saldoDeudor)}</td>
+                    <td class="py-2 px-2 text-right font-bold text-slate-900 bg-emerald-50/20">{monto(f.saldoAcreedor)}</td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
           <tfoot class="bg-slate-100/80 font-bold border-t-2 border-slate-300 text-xs font-mono">
             <tr>
-              <td colSpan={2} class="py-2.5 px-3 text-right font-sans uppercase text-slate-700">
-                TOTALES BALANCE DE COMPROBACIÓN:
-              </td>
-              <td class="py-2.5 px-3 text-right text-slate-900">
-                ${balanceResult.totalDebe.toFixed(2)}
-              </td>
-              <td class="py-2.5 px-3 text-right text-slate-900 border-r border-slate-200">
-                ${balanceResult.totalHaber.toFixed(2)}
-              </td>
-              <td class="py-2.5 px-3 text-right text-emerald-900 bg-emerald-100/50">
-                ${balanceResult.totalSaldoDeudor.toFixed(2)}
-              </td>
-              <td class="py-2.5 px-3 text-right text-emerald-900 bg-emerald-100/50">
-                ${balanceResult.totalSaldoAcreedor.toFixed(2)}
-              </td>
+              <td colSpan={2} class="py-2.5 px-3 text-right font-sans uppercase text-slate-700">Sumas:</td>
+              <td class="py-2.5 px-2 text-right">${balance.antesDeAjustes.totalDebe.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right">${balance.antesDeAjustes.totalHaber.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right">${balance.antesDeAjustes.totalSaldoDeudor.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right border-r border-slate-200">${balance.antesDeAjustes.totalSaldoAcreedor.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right text-amber-900">${balance.ajustes.totalDebe.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right text-amber-900 border-r border-slate-200">${balance.ajustes.totalHaber.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right text-emerald-900 bg-emerald-100/50">${balanceResult.totalSaldoDeudor.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right text-emerald-900 bg-emerald-100/50">${balanceResult.totalSaldoAcreedor.toFixed(2)}</td>
             </tr>
           </tfoot>
         </table>

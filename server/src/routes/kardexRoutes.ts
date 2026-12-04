@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { supabase } from '../config/supabase.ts';
 import { calcularPromedioPonderado } from '../services/kardexCalculator.ts';
 import type { SaldoKardex } from '../types/accounting.ts';
 
@@ -34,7 +33,7 @@ kardexRouter.get('/', async (req, res, next) => {
             return;
         }
 
-        let query = supabase
+        let query = res.locals.db
             .from('kardex_movimientos')
             .select('*, productos(codigo, nombre)')
             .eq('empresa_id', empresaId);
@@ -57,9 +56,9 @@ kardexRouter.post('/', async (req, res, next) => {
         const body = MovimientoKardexSchema.parse(req.body);
 
         // 1. Obtener último saldo del producto
-        const { data: ultMov, error: ultError } = await supabase
+        const { data: ultMov, error: ultError } = await res.locals.db
             .from('kardex_movimientos')
-            .select('saldo_cantidad, saldo_costo_unitario, saldo_costo_total')
+            .select('fecha, saldo_cantidad, saldo_costo_unitario, saldo_costo_total')
             .eq('producto_id', body.productoId)
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false })
@@ -67,6 +66,15 @@ kardexRouter.post('/', async (req, res, next) => {
             .maybeSingle();
 
         if (ultError) throw ultError;
+
+        // El saldo se arrastra desde el último movimiento: uno con fecha anterior quedaría fuera de la cadena.
+        if (ultMov && body.fecha < ultMov.fecha) {
+            res.status(400).json({
+                success: false,
+                message: `La fecha ${body.fecha} es anterior al último movimiento del producto (${ultMov.fecha}).`,
+            });
+            return;
+        }
 
         const ultimoSaldo: SaldoKardex = {
             cantidad: Number(ultMov?.saldo_cantidad) || 0,
@@ -83,7 +91,7 @@ kardexRouter.post('/', async (req, res, next) => {
         });
 
         // 3. Asiento opcional si se solicitó o si la base de datos tiene el stored procedure
-        const { data: inserted, error: insertError } = await supabase
+        const { data: inserted, error: insertError } = await res.locals.db
             .from('kardex_movimientos')
             .insert({
                 empresa_id: body.empresaId,

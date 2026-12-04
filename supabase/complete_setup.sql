@@ -165,13 +165,8 @@ BEGIN
         -- El primer usuario registrado es Administrador del sistema
         SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Administrador' LIMIT 1;
     ELSE
-        IF NEW.raw_user_meta_data->>'rol_id' IS NOT NULL THEN
-            SELECT id INTO v_rol_id FROM public.roles WHERE id = (NEW.raw_user_meta_data->>'rol_id')::UUID;
-        END IF;
-
-        IF v_rol_id IS NULL THEN
-            SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Auxiliar' LIMIT 1;
-        END IF;
+        -- Nunca confiar en un rol enviado al registrarse: todo usuario nuevo es 'Auxiliar'
+        SELECT id INTO v_rol_id FROM public.roles WHERE nombre = 'Auxiliar' LIMIT 1;
     END IF;
 
     IF v_rol_id IS NULL THEN
@@ -399,3 +394,26 @@ BEGIN
         (v_menu_puc,  v_auxiliar_id)
     ON CONFLICT (menu_id, rol_id) DO NOTHING;
 END $$;
+
+-- SEGURIDAD (igual a migrations/07_seguridad.sql)
+
+-- 1. Solo un Administrador puede cambiar el rol o el estado activo de un perfil.
+--    La política RLS deja a cada usuario editar su propio perfil, pero no limita columnas.
+--    auth.uid() es NULL en el editor SQL / service role: ahí se permite.
+CREATE OR REPLACE FUNCTION public.proteger_rol_perfil()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF (NEW.rol_id IS DISTINCT FROM OLD.rol_id OR NEW.activo IS DISTINCT FROM OLD.activo)
+       AND auth.uid() IS NOT NULL
+       AND NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Solo un Administrador puede cambiar el rol o el estado de un usuario.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trigger_perfiles_proteger_rol ON public.perfiles;
+CREATE TRIGGER trigger_perfiles_proteger_rol
+    BEFORE UPDATE ON public.perfiles
+    FOR EACH ROW
+    EXECUTE FUNCTION public.proteger_rol_perfil();

@@ -28,12 +28,12 @@ export function calcularPromedioPonderado(
         if (costoTotal <= 0 && costoUnitario > 0) {
             costoTotal = round(cantidad * costoUnitario, 2);
         } else if (costoUnitario <= 0 && costoTotal > 0) {
-            costoUnitario = round(costoTotal / cantidad, 4);
+            costoUnitario = round(costoTotal / cantidad, 2);
         }
 
         saldoCantidad = round(anteriorCant + cantidad, 2);
         saldoCostoTotal = round(anteriorTotal + costoTotal, 2);
-        saldoCostoUnitario = round(saldoCostoTotal / saldoCantidad, 4);
+        saldoCostoUnitario = round(saldoCostoTotal / saldoCantidad, 2);
 
     } else if (tipo === 'salida') {
         if (cantidad > anteriorCant) {
@@ -44,7 +44,7 @@ export function calcularPromedioPonderado(
         costoTotal = round(cantidad * costoUnitario, 2);
         saldoCantidad = round(anteriorCant - cantidad, 2);
         saldoCostoTotal = round(anteriorTotal - costoTotal, 2);
-        saldoCostoUnitario = saldoCantidad > 0 ? round(saldoCostoTotal / saldoCantidad, 4) : 0;
+        saldoCostoUnitario = saldoCantidad > 0 ? round(saldoCostoTotal / saldoCantidad, 2) : 0;
 
     } else if (tipo === 'devolucion_compra') {
         if (cantidad > anteriorCant) {
@@ -52,14 +52,14 @@ export function calcularPromedioPonderado(
         }
 
         if (costoUnitario <= 0 && costoTotal > 0) {
-            costoUnitario = round(costoTotal / cantidad, 4);
+            costoUnitario = round(costoTotal / cantidad, 2);
         } else if (costoTotal <= 0 && costoUnitario > 0) {
             costoTotal = round(cantidad * costoUnitario, 2);
         }
 
         saldoCantidad = round(anteriorCant - cantidad, 2);
         saldoCostoTotal = round(anteriorTotal - costoTotal, 2);
-        saldoCostoUnitario = saldoCantidad > 0 ? round(saldoCostoTotal / saldoCantidad, 4) : 0;
+        saldoCostoUnitario = saldoCantidad > 0 ? round(saldoCostoTotal / saldoCantidad, 2) : 0;
 
     } else {
         throw new Error(`Tipo de operación desconocido: ${tipo}`);

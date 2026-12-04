@@ -26,7 +26,7 @@ let asientos: any[] = [];
 if (selectedEmpresaId) {
   const { data: rawCuentas } = await supabase
     .from('plan_cuentas')
-    .select('id, codigo, nombre, naturaleza, es_movimiento, permite_movimiento')
+    .select('id, codigo, nombre, naturaleza, permite_movimiento')
     .eq('empresa_id', selectedEmpresaId)
     .order('codigo', { ascending: true });
 
@@ -35,7 +35,7 @@ if (selectedEmpresaId) {
     codigo: c.codigo,
     nombre: c.nombre,
     naturaleza: c.naturaleza,
-    es_movimiento: c.es_movimiento !== undefined ? c.es_movimiento : c.permite_movimiento,
+    es_movimiento: c.permite_movimiento,
   }));
 
   const { data: rawAsientos } = await supabase
@@ -48,8 +48,8 @@ if (selectedEmpresaId) {
       )
     `)
     .eq('empresa_id', selectedEmpresaId)
-    .order('fecha', { ascending: false })
-    .order('numero_asiento', { ascending: false });
+    .order('fecha', { ascending: true })
+    .order('numero_asiento', { ascending: true });
 
   asientos = rawAsientos || [];
 }
@@ -85,7 +85,7 @@ if (selectedEmpresaId) {
           empresaId={selectedEmpresaId}
           periodoDefault="2026-12"
           cuentas={cuentas}
-          apiBaseUrl="/api"
+          rolNombre={rolNombre}
         />
 
         <!-- Historial de Asientos Registrados -->

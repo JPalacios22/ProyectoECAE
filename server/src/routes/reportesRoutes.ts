@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { supabase } from '../config/supabase.ts';
 import {
     calcularLibroMayor,
     calcularBalanceComprobacion,
@@ -10,9 +9,9 @@ import type { CuentaReporte, AsientoDetalleRow } from '../types/reporting.ts';
 
 export const reportesRouter = Router();
 
-async function getTransaccionesYPlan(empresaId: string, periodo?: string) {
+async function getTransaccionesYPlan(db: any, empresaId: string, periodo?: string) {
     // 1. Obtener plan de cuentas de la empresa
-    const { data: cuentasData, error: cError } = await supabase
+    const { data: cuentasData, error: cError } = await db
         .from('plan_cuentas')
         .select('*')
         .eq('empresa_id', empresaId);
@@ -29,12 +28,12 @@ async function getTransaccionesYPlan(empresaId: string, periodo?: string) {
             tipo: c.tipo,
             naturaleza: c.naturaleza || (c.tipo === 'Activo' || c.tipo === 'Gastos' || c.tipo === 'Costos' ? 'deudora' : 'acreedora'),
             estadoFinanciero: c.estado_financiero || (c.codigo.startsWith('4') || c.codigo.startsWith('5') ? 'resultados' : 'situacion_financiera'),
-            esMovimiento: c.es_movimiento,
+            esMovimiento: c.permite_movimiento,
         });
     }
 
     // 2. Obtener detalles de asientos
-    let query = supabase
+    let query = db
         .from('asientos_detalle')
         .select(`
             id, debe, haber, orden, cuenta_id,
@@ -79,7 +78,7 @@ reportesRouter.get('/mayor', async (req, res, next) => {
             return;
         }
 
-        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(empresaId, periodo);
+        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(res.locals.db, empresaId, periodo);
         const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, excluirCierre === 'true');
 
         if (cuentaId) {
@@ -104,7 +103,7 @@ reportesRouter.get('/balance-comprobacion', async (req, res, next) => {
             return;
         }
 
-        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(empresaId, periodo);
+        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(res.locals.db, empresaId, periodo);
         // Excluir asientos de cierre para ver sumas y saldos operacionales
         const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
         const balance = calcularBalanceComprobacion(mayorMap);
@@ -124,7 +123,7 @@ reportesRouter.get('/estado-resultados', async (req, res, next) => {
             return;
         }
 
-        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(empresaId, periodo);
+        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(res.locals.db, empresaId, periodo);
         // El Estado de Resultados mide el periodo sin el efecto del asiento de cierre
         const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
         const resultados = calcularEstadoResultados(mayorMap);
@@ -144,7 +143,7 @@ reportesRouter.get('/situacion-financiera', async (req, res, next) => {
             return;
         }
 
-        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(empresaId, periodo);
+        const { cuentasMap, detallesRows } = await getTransaccionesYPlan(res.locals.db, empresaId, periodo);
         const mayorMap = calcularLibroMayor(detallesRows, cuentasMap, true);
         const resultados = calcularEstadoResultados(mayorMap);
         const situacion = calcularSituacionFinanciera(mayorMap, resultados.utilidadNeta);

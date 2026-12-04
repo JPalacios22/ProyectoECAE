@@ -57,20 +57,39 @@ if (selectedEmpresaId) {
 
     {selectedEmpresaId ? (
       <div class="space-y-6">
+        {(rolNombre === 'Administrador' || rolNombre === 'Contador') && (
+          <details class="bg-white rounded-xl border border-slate-200 p-4" open={productos.length === 0}>
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">+ Registrar producto propio</summary>
+            <form id="productoForm" data-empresa-id={selectedEmpresaId} class="mt-4 flex flex-wrap items-end gap-3">
+              <div>
+                <label for="productoCodigo" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Código</label>
+                <input id="productoCodigo" required maxlength="30" placeholder="Ej: LAV-001" class="w-36 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-mono" />
+              </div>
+              <div class="flex-1 min-w-56">
+                <label for="productoNombre" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Nombre</label>
+                <input id="productoNombre" required maxlength="160" placeholder="Ej: Lavadora LG 18 kg" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-sm" />
+              </div>
+              <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm">Guardar producto</button>
+              <p id="productoMensaje" role="status" class="w-full text-xs text-rose-600"></p>
+            </form>
+            <p class="text-[11px] text-slate-400 mt-2">El saldo inicial y las compras se registran después con "Nuevo Movimiento". Registra también su asiento en el Libro Diario.</p>
+          </details>
+        )}
         {productos.length === 0 ? (
           <div class="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-4">
             <p class="text-sm text-slate-600">
               No hay productos registrados para el control de kárdex en esta empresa.
             </p>
             <p class="text-xs text-slate-400">
-              Puedes poblar el catálogo estándar de <em>Carchi Cía. Ltda.</em> (Refrigeradora Ecasa, Televisor Sony, Cocina Ecasa) con un solo clic.
+              Registra tus productos con el formulario de arriba, o puedes poblar el catálogo estándar de <em>Carchi Cía. Ltda.</em> (Refrigeradora Ecasa, Televisor Sony, Cocina Ecasa) con un solo clic.
             </p>
-            <button
+            {(rolNombre === 'Administrador' || rolNombre === 'Contador') && <button
               id="btnSeedCarchi"
+              data-empresa-id={selectedEmpresaId}
               class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
             >
               Cargar Catálogo y Productos Estándar Carchi
-            </button>
+            </button>}
           </div>
         ) : (
           <KardexView
@@ -78,7 +97,6 @@ if (selectedEmpresaId) {
             empresaId={selectedEmpresaId}
             periodoDefault="2026-12"
             productos={productos}
-            apiBaseUrl="/api"
           />
         )}
       </div>
@@ -95,18 +113,44 @@ if (selectedEmpresaId) {
 </DashboardLayout>
 
 <script>
+  import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
+
+  const productoForm = document.getElementById('productoForm') as HTMLFormElement | null;
+  productoForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const mensaje = document.getElementById('productoMensaje')!;
+    const boton = productoForm.querySelector('button[type=submit]') as HTMLButtonElement;
+    mensaje.textContent = '';
+    boton.disabled = true;
+    try {
+      const res = await fetch(`${API_BASE_URL}/productos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+        body: JSON.stringify({
+          empresaId: productoForm.dataset.empresaId,
+          codigo: (document.getElementById('productoCodigo') as HTMLInputElement).value,
+          nombre: (document.getElementById('productoNombre') as HTMLInputElement).value,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return window.location.reload();
+      mensaje.textContent = data.message || 'No se pudo guardar el producto.';
+    } catch {
+      mensaje.textContent = 'Error de conexión con la API.';
+    }
+    boton.disabled = false;
+  });
+
   const btn = document.getElementById('btnSeedCarchi');
   if (btn) {
     btn.addEventListener('click', async () => {
       btn.setAttribute('disabled', 'true');
       btn.textContent = 'Cargando catálogo Carchi...';
       try {
-        const res = await fetch('/api/seed/carchi', {
+        const res = await fetch(`${API_BASE_URL}/seed/carchi`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            empresaId: document.cookie.split('; ').find(row => row.startsWith('contasys_empresa_activa='))?.split('=')[1]
-          })
+          headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+          body: JSON.stringify({ empresaId: btn.dataset.empresaId })
         });
         if (res.ok) {
           window.location.reload();

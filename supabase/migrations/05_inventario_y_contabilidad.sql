@@ -19,7 +19,20 @@ BEGIN
         ALTER TABLE plan_cuentas 
         ADD COLUMN estado_financiero VARCHAR(30) CHECK (estado_financiero IN ('situacion_financiera', 'resultados')) DEFAULT 'situacion_financiera';
     END IF;
+
+    -- Grupo del estado financiero (Activo corriente, Gastos de administración, ...): ordena los reportes
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'plan_cuentas' AND column_name = 'grupo'
+    ) THEN
+        ALTER TABLE plan_cuentas ADD COLUMN grupo VARCHAR(60);
+    END IF;
 END $$;
+
+-- Tipos del ciclo Carchi: Costos (5.4 costo de ventas) y Cierre (6.1 resumen de pérdidas y ganancias)
+ALTER TABLE plan_cuentas DROP CONSTRAINT IF EXISTS plan_cuentas_tipo_check;
+ALTER TABLE plan_cuentas ADD CONSTRAINT plan_cuentas_tipo_check
+    CHECK (tipo IN ('Activo', 'Pasivo', 'Patrimonio', 'Ingresos', 'Gastos', 'Costos', 'Cierre'));
 
 -- 2. Tabla productos
 CREATE TABLE IF NOT EXISTS productos (
@@ -90,7 +103,36 @@ ALTER TABLE asientos_cabecera ENABLE ROW LEVEL SECURITY;
 ALTER TABLE asientos_detalle ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kardex_movimientos ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Acceso total a productos para autenticados" ON productos FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso total a asientos_cabecera para autenticados" ON asientos_cabecera FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso total a asientos_detalle para autenticados" ON asientos_detalle FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso total a kardex_movimientos para autenticados" ON kardex_movimientos FOR ALL TO authenticated USING (true) WITH CHECK (true);
+-- Roles: todos con rol activo leen; Administrador y Contador escriben directo.
+-- El Auxiliar registra asientos de operación solo vía fn_registrar_asiento (valida su rol) y movimientos de kárdex.
+DROP POLICY IF EXISTS "Acceso total a productos para autenticados" ON productos;
+DROP POLICY IF EXISTS "Leer productos" ON productos;
+CREATE POLICY "Leer productos" ON productos FOR SELECT TO authenticated USING (public.get_current_user_role() IS NOT NULL);
+DROP POLICY IF EXISTS "Admin y Contador gestionan productos" ON productos;
+CREATE POLICY "Admin y Contador gestionan productos" ON productos FOR ALL TO authenticated
+    USING (public.get_current_user_role() IN ('Administrador', 'Contador'))
+    WITH CHECK (public.get_current_user_role() IN ('Administrador', 'Contador'));
+DROP POLICY IF EXISTS "Acceso total a asientos_cabecera para autenticados" ON asientos_cabecera;
+DROP POLICY IF EXISTS "Leer asientos_cabecera" ON asientos_cabecera;
+CREATE POLICY "Leer asientos_cabecera" ON asientos_cabecera FOR SELECT TO authenticated USING (public.get_current_user_role() IS NOT NULL);
+DROP POLICY IF EXISTS "Admin y Contador gestionan asientos_cabecera" ON asientos_cabecera;
+CREATE POLICY "Admin y Contador gestionan asientos_cabecera" ON asientos_cabecera FOR ALL TO authenticated
+    USING (public.get_current_user_role() IN ('Administrador', 'Contador'))
+    WITH CHECK (public.get_current_user_role() IN ('Administrador', 'Contador'));
+DROP POLICY IF EXISTS "Acceso total a asientos_detalle para autenticados" ON asientos_detalle;
+DROP POLICY IF EXISTS "Leer asientos_detalle" ON asientos_detalle;
+CREATE POLICY "Leer asientos_detalle" ON asientos_detalle FOR SELECT TO authenticated USING (public.get_current_user_role() IS NOT NULL);
+DROP POLICY IF EXISTS "Admin y Contador gestionan asientos_detalle" ON asientos_detalle;
+CREATE POLICY "Admin y Contador gestionan asientos_detalle" ON asientos_detalle FOR ALL TO authenticated
+    USING (public.get_current_user_role() IN ('Administrador', 'Contador'))
+    WITH CHECK (public.get_current_user_role() IN ('Administrador', 'Contador'));
+DROP POLICY IF EXISTS "Acceso total a kardex_movimientos para autenticados" ON kardex_movimientos;
+DROP POLICY IF EXISTS "Leer kardex_movimientos" ON kardex_movimientos;
+CREATE POLICY "Leer kardex_movimientos" ON kardex_movimientos FOR SELECT TO authenticated USING (public.get_current_user_role() IS NOT NULL);
+DROP POLICY IF EXISTS "Admin y Contador gestionan kardex_movimientos" ON kardex_movimientos;
+CREATE POLICY "Admin y Contador gestionan kardex_movimientos" ON kardex_movimientos FOR ALL TO authenticated
+    USING (public.get_current_user_role() IN ('Administrador', 'Contador'))
+    WITH CHECK (public.get_current_user_role() IN ('Administrador', 'Contador'));
+DROP POLICY IF EXISTS "Auxiliar registra kardex" ON kardex_movimientos;
+CREATE POLICY "Auxiliar registra kardex" ON kardex_movimientos FOR INSERT TO authenticated
+    WITH CHECK (public.get_current_user_role() = 'Auxiliar');

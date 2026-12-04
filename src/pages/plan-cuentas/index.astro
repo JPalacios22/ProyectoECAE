@@ -56,8 +56,12 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
   Pasivo: 'bg-amber-50 text-amber-700 border-amber-200',
   Patrimonio: 'bg-purple-50 text-purple-700 border-purple-200',
   Ingresos: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Gastos: 'bg-rose-50 text-rose-700 border-rose-200'
+  Gastos: 'bg-rose-50 text-rose-700 border-rose-200',
+  Costos: 'bg-orange-50 text-orange-700 border-orange-200',
+  Cierre: 'bg-slate-100 text-slate-700 border-slate-300'
 };
+// Grupos que el estado de resultados reconoce (ver SECCIONES_RESULTADOS en reportesService)
+const gruposResultados = ['Ingresos operacionales', 'Otros ingresos operacionales', 'Ingresos no operacionales', 'Costo de ventas', 'Gastos de administración', 'Gastos de ventas', 'Gastos financieros'];
 ---
 
 <DashboardLayout title="Plan de Cuentas (CRUD)">
@@ -141,6 +145,9 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
       </button>
       <button type="button" class="typeFilterBtn px-3 py-1.5 text-xs font-bold rounded-lg transition text-slate-600 hover:text-slate-900" data-tipo="Ingresos">
         4. Ingresos
+      </button>
+      <button type="button" class="typeFilterBtn px-3 py-1.5 text-xs font-bold rounded-lg transition text-slate-600 hover:text-slate-900" data-tipo="Costos">
+        Costos
       </button>
       <button type="button" class="typeFilterBtn px-3 py-1.5 text-xs font-bold rounded-lg transition text-slate-600 hover:text-slate-900" data-tipo="Gastos">
         5. Gastos
@@ -308,8 +315,46 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
             <option value="Pasivo">2. Pasivo</option>
             <option value="Patrimonio">3. Patrimonio</option>
             <option value="Ingresos">4. Ingresos</option>
-            <option value="Gastos">5. Gastos / Costos</option>
+            <option value="Gastos">5. Gastos</option>
+            <option value="Costos">5. Costos (costo de ventas)</option>
+            <option value="Cierre">6. Cierre (Resumen de pérdidas y ganancias)</option>
           </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="naturalezaInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              Naturaleza del saldo <span class="text-rose-500">*</span>
+            </label>
+            <select
+              id="naturalezaInput"
+              name="naturaleza"
+              required
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none bg-white"
+            >
+              <option value="deudora">Deudora</option>
+              <option value="acreedora">Acreedora</option>
+            </select>
+            <p class="text-[10px] text-slate-400 mt-0.5">Se sugiere según el tipo; cámbiala en cuentas reguladoras (ej. depreciación acumulada).</p>
+          </div>
+          <div>
+            <label for="grupoInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              Grupo (estado de resultados)
+            </label>
+            <input
+              type="text"
+              id="grupoInput"
+              name="grupo"
+              list="gruposResultados"
+              maxlength="60"
+              placeholder="Ej: Gastos financieros"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none"
+            />
+            <datalist id="gruposResultados">
+              {gruposResultados.map((g) => <option value={g} />)}
+            </datalist>
+            <p class="text-[10px] text-slate-400 mt-0.5">Vacío: clase 4 = ingresos operacionales, clase 5 = gastos de administración.</p>
+          </div>
         </div>
 
         <div>
@@ -411,6 +456,10 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
   const codigoInput = document.getElementById('codigoInput') as HTMLInputElement;
   const nombreInput = document.getElementById('nombreInput') as HTMLInputElement;
   const permiteMovimientoInput = document.getElementById('permiteMovimientoInput') as HTMLInputElement;
+  const naturalezaInput = document.getElementById('naturalezaInput') as HTMLSelectElement;
+  const grupoInput = document.getElementById('grupoInput') as HTMLInputElement;
+  const naturalezaPorTipo = (tipo: string) => (['Activo', 'Gastos', 'Costos'].includes(tipo) ? 'deudora' : 'acreedora');
+  tipoInput.addEventListener('change', () => { naturalezaInput.value = naturalezaPorTipo(tipoInput.value); });
 
   const searchInput = document.getElementById('searchCuentaInput') as HTMLInputElement;
   const typeFilterBtns = document.querySelectorAll('.typeFilterBtn') as NodeListOf<HTMLButtonElement>;
@@ -476,6 +525,8 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
     cuentaIdInput.value = '';
     cuentaPadreInput.value = '';
     permiteMovimientoInput.checked = false;
+    naturalezaInput.value = naturalezaPorTipo(tipoInput.value);
+    grupoInput.value = '';
     modalTitle.textContent = 'Registrar Cuenta Contable';
     cuentaModal.classList.remove('hidden');
   }
@@ -488,6 +539,8 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
     codigoInput.value = cuenta.codigo;
     nombreInput.value = cuenta.nombre;
     permiteMovimientoInput.checked = Boolean(cuenta.permite_movimiento);
+    naturalezaInput.value = cuenta.naturaleza || naturalezaPorTipo(cuenta.tipo);
+    grupoInput.value = cuenta.grupo || '';
     modalTitle.textContent = 'Editar Cuenta Contable';
     cuentaModal.classList.remove('hidden');
   }
@@ -509,7 +562,10 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
 
       openCreateModal();
       if (padreId) cuentaPadreInput.value = padreId;
-      if (padreTipo) tipoInput.value = padreTipo;
+      if (padreTipo) {
+        tipoInput.value = padreTipo;
+        naturalezaInput.value = naturalezaPorTipo(padreTipo);
+      }
       if (padreCodigo) {
         codigoInput.value = `${padreCodigo}.`;
         codigoInput.focus();
@@ -597,6 +653,8 @@ const tipoBadgeColors: Record<TipoCuentaContable, string> = {
       codigo: codigoInput.value.trim(),
       nombre: nombreInput.value.trim(),
       tipo: tipoInput.value,
+      naturaleza: naturalezaInput.value,
+      grupo: grupoInput.value.trim(),
       permiteMovimiento: permiteMovimientoInput.checked,
       cuentaPadreId: cuentaPadreInput.value || null
     };

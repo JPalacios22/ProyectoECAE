@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
 
 export interface CuentaOption {
     id: string;
@@ -20,6 +21,7 @@ interface Props {
     periodoDefault?: string;
     cuentas: CuentaOption[];
     apiBaseUrl?: string;
+    rolNombre?: string;
     onAsientoGuardado?: () => void;
 }
 
@@ -27,13 +29,16 @@ export default function LibroDiarioForm({
     empresaId,
     periodoDefault = '2026-12',
     cuentas = [],
-    apiBaseUrl = 'http://localhost:3001/api',
+    apiBaseUrl = API_BASE_URL,
+    rolNombre,
     onAsientoGuardado,
 }: Props) {
     const today = new Date().toISOString().split('T')[0];
     const [fecha, setFecha] = useState(today);
     const [periodo, setPeriodo] = useState(periodoDefault);
-    const [tipo, setTipo] = useState<'apertura' | 'operacion' | 'ajuste' | 'cierre'>('operacion');
+    const [tipo, setTipo] = useState<'apertura' | 'operacion' | 'ajuste'>('operacion');
+    // Apertura y ajustes son del Contador o Administrador; el cierre se genera en Contabilidad → Cierre
+    const puedeAjustar = rolNombre === 'Administrador' || rolNombre === 'Contador';
     const [conceptoGeneral, setConceptoGeneral] = useState('');
 
     const [filas, setFilas] = useState<DetalleFila[]>([
@@ -151,7 +156,7 @@ export default function LibroDiarioForm({
 
             const res = await fetch(`${apiBaseUrl}/contabilidad/asientos`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
                 body: JSON.stringify(payload),
             });
 
@@ -250,9 +255,8 @@ export default function LibroDiarioForm({
                         className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     >
                         <option value="operacion">Operación</option>
-                        <option value="apertura">Apertura</option>
-                        <option value="ajuste">Ajuste</option>
-                        <option value="cierre">Cierre</option>
+                        {puedeAjustar && <option value="apertura">Apertura</option>}
+                        {puedeAjustar && <option value="ajuste">Ajuste</option>}
                     </select>
                 </div>
                 <div>

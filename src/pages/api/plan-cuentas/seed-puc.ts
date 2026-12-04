@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
+import { atributosContables, type PlanCuentaInput } from '../../../lib/validations/planCuenta';
 
 const BASE_PUC_STRUCTURE = [
   // 1. ACTIVO
@@ -81,6 +82,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           codigo: item.codigo,
           nombre: item.nombre,
           tipo: item.tipo,
+          ...atributosContables(item.tipo as PlanCuentaInput['tipo']),
           nivel: item.nivel,
           permite_movimiento: item.permite_movimiento,
           cuenta_padre_id: padreId
