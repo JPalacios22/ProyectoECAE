@@ -7,6 +7,7 @@ import { kardexRouter } from './routes/kardexRoutes.ts';
 import { contabilidadRouter } from './routes/contabilidadRoutes.ts';
 import { reportesRouter } from './routes/reportesRoutes.ts';
 import { seedRouter } from './routes/seedRoutes.ts';
+import { iaRouter } from './routes/iaRoutes.ts';
 
 export const app = express();
 const PORT = Number(process.env.API_PORT || 3001);
@@ -46,6 +47,7 @@ app.use('/api/inventario/movimientos', kardexRouter);
 app.use('/api/contabilidad', contabilidadRouter);
 app.use('/api/reportes', reportesRouter);
 app.use('/api/seed', seedRouter);
+app.use('/api/ia', iaRouter);
 
 // Middleware de errores centralizado
 app.use(errorHandler);

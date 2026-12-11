@@ -34,6 +34,10 @@ const testSuites = [
         name: 'Módulo 7: Rutas de API REST y Catálogo Carchi',
         command: 'env MOCK_DB=true node --experimental-strip-types server/tests/apiRoutes.test.ts',
     },
+    {
+        name: 'Módulo 8: IA - Asiento desde texto (Gemini simulado)',
+        command: 'env MOCK_DB=true NODE_ENV=test node --experimental-strip-types server/tests/iaRoutes.test.ts',
+    },
 ];
 
 let allPassed = true;

@@ -94,6 +94,71 @@ export default function LibroDiarioForm({
         setFilas((prev) => prev.filter((_, i) => i !== index));
     };
 
+    // Plantillas: rellenan concepto y cuentas (por código del plan Carchi); los valores los pone el usuario
+    const plantillas = useMemo(() => {
+        const porCodigo = new Map(cuentasMovimiento.map((c) => [c.codigo, c.id]));
+        return [
+            { nombre: 'Venta de contado', concepto: 'Venta de contado', cuentas: [['1.1.1', 'debe'], ['4.1.1', 'haber'], ['2.1.4', 'haber']] },
+            { nombre: 'Compra de mercadería', concepto: 'Compra de mercadería', cuentas: [['1.1.4', 'debe'], ['1.1.9', 'debe'], ['2.1.7', 'haber']] },
+            { nombre: 'Pago de servicios', concepto: 'Pago de servicios básicos', cuentas: [['5.1.6', 'debe'], ['1.1.3', 'haber']] },
+            { nombre: 'Pago de sueldos', concepto: 'Pago de sueldos', cuentas: [['5.1.1', 'debe'], ['1.1.3', 'haber']] },
+        ].filter((p) => p.cuentas.every(([codigo]) => porCodigo.has(codigo)))
+         .map((p) => ({ ...p, cuentas: p.cuentas.map(([codigo, lado]) => ({ cuentaId: porCodigo.get(codigo)!, lado })) }));
+    }, [cuentasMovimiento]);
+
+    const usarPlantilla = (p: (typeof plantillas)[number]) => {
+        setConceptoGeneral(p.concepto);
+        setFilas(p.cuentas.map((c, i) => ({ id: `${Date.now()}-${i}`, cuentaId: c.cuentaId, debe: '', haber: '' })));
+        setMensaje(null);
+    };
+
+    // Asiento desde texto (IA): la sugerencia solo llena el formulario; guardar sigue siendo manual
+    const [textoIa, setTextoIa] = useState('');
+    const [pensando, setPensando] = useState(false);
+    const [notaIa, setNotaIa] = useState<string | null>(null);
+
+    const sugerirConIa = async () => {
+        setPensando(true);
+        setNotaIa(null);
+        setMensaje(null);
+        try {
+            const res = await fetch(`${apiBaseUrl}/ia/sugerir-asiento`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+                body: JSON.stringify({ empresaId, texto: textoIa }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.errors?.[0]?.mensaje || data.message || 'No se pudo obtener la sugerencia.');
+            const { concepto, lineas, nota } = data.data;
+            if (!lineas.length) {
+                setNotaIa(nota || 'La IA no encontró una transacción que registrar en ese texto.');
+                return;
+            }
+            setConceptoGeneral(concepto);
+            setFilas(lineas.map((l: any, i: number) => ({
+                id: `${Date.now()}-${i}`,
+                cuentaId: l.cuentaId,
+                debe: l.debe > 0 ? l.debe.toFixed(2) : '',
+                haber: l.haber > 0 ? l.haber.toFixed(2) : '',
+            })));
+            setNotaIa(`Revisa la sugerencia antes de guardar.${nota ? ' ' + nota : ''}`);
+        } catch (err: any) {
+            setMensaje({ tipo: 'error', texto: err.message });
+        } finally {
+            setPensando(false);
+        }
+    };
+
+    const filaSinCuenta = filas.findIndex((f) => !f.cuentaId && ((parseFloat(f.debe) || 0) > 0 || (parseFloat(f.haber) || 0) > 0));
+    const ladoFaltante = totalDebe > totalHaber ? 'Haber' : 'Debe';
+    const estado = estaCuadrado && filaSinCuenta === -1
+        ? { ok: true, titulo: 'El asiento cuadra', texto: `Debe y Haber suman $${totalDebe.toFixed(2)}. Ya puedes guardarlo.` }
+        : filaSinCuenta !== -1
+            ? { ok: false, titulo: `Falta elegir la cuenta de la línea ${filaSinCuenta + 1}`, texto: 'Cada línea con valor necesita su cuenta.' }
+            : totalDebe === 0 && totalHaber === 0
+                ? { ok: false, titulo: 'Escribe los valores', texto: 'Pon cada valor en Debe o en Haber. Una línea va de un solo lado.' }
+                : { ok: false, titulo: `Falta $${diferencia.toFixed(2)} en el ${ladoFaltante}`, texto: `Agrega una línea al ${ladoFaltante} o corrige un valor para que ambos lados sumen lo mismo.` };
+
     const actualizarFila = (index: number, campo: keyof DetalleFila, valor: string) => {
         setFilas((prev) => {
             const next = [...prev];
@@ -187,28 +252,13 @@ export default function LibroDiarioForm({
     };
 
     return (
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6">
+        <form id="nuevo-asiento" onSubmit={handleSubmit} className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6 scroll-mt-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-800">Registrar Asiento Contable</h2>
-                    <p className="text-xs text-slate-500">
-                        Principio de Partida Doble: la suma del Debe debe ser exactamente igual a la suma del Haber.
+                    <h2 className="text-lg font-bold text-slate-800">Nuevo asiento</h2>
+                    <p className="text-sm text-slate-600">
+                        Elige una plantilla o escribe las líneas. Se guarda cuando Debe y Haber suman lo mismo.
                     </p>
-                </div>
-
-                {/* Badge de estado en vivo */}
-                <div className="flex items-center gap-2">
-                    {estaCuadrado ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Partida Doble Cuadrada (${totalDebe.toFixed(2)})
-                        </span>
-                    ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                            <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                            Descuadrado por ${diferencia.toFixed(2)}
-                        </span>
-                    )}
                 </div>
             </div>
 
@@ -271,6 +321,54 @@ export default function LibroDiarioForm({
                     />
                 </div>
             </div>
+
+            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
+                <label htmlFor="texto-ia" className="block text-sm font-semibold text-slate-800">
+                    Describe la transacción y la IA propone el asiento
+                </label>
+                <div className="flex flex-wrap gap-2">
+                    <input
+                        id="texto-ia"
+                        type="text"
+                        value={textoIa}
+                        maxLength={600}
+                        onChange={(e) => setTextoIa(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                if (!pensando && textoIa.trim().length >= 5) sugerirConIa();
+                            }
+                        }}
+                        placeholder="Ej. Vendí 2 cocinas Ecasa al contado por $900 más IVA"
+                        className="flex-1 min-w-64 h-11 text-sm rounded-lg border border-slate-300 bg-white px-3 focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    />
+                    <button
+                        type="button"
+                        onClick={sugerirConIa}
+                        disabled={pensando || textoIa.trim().length < 5}
+                        className="h-11 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                    >
+                        {pensando ? 'Pensando…' : 'Sugerir asiento'}
+                    </button>
+                </div>
+                {notaIa && <p role="status" className="text-sm text-blue-900">{notaIa}</p>}
+            </div>
+
+            {plantillas.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-slate-600 mr-1">Empezar con:</span>
+                    {plantillas.map((p) => (
+                        <button
+                            key={p.nombre}
+                            type="button"
+                            onClick={() => usarPlantilla(p)}
+                            className="h-9 px-3.5 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:border-blue-700 hover:text-blue-700"
+                        >
+                            {p.nombre}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {/* Tabla interactiva de detalles */}
             <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -358,28 +456,41 @@ export default function LibroDiarioForm({
             </div>
 
             {/* Acciones del formulario */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                <button
-                    type="button"
-                    onClick={agregarFila}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 transition-colors"
-                >
-                    + Agregar Fila
-                </button>
+            <button
+                type="button"
+                onClick={agregarFila}
+                className="h-9 px-3 rounded-lg border border-dashed border-slate-400 text-sm font-semibold text-blue-700 bg-white hover:bg-slate-50"
+            >
+                + Agregar línea
+            </button>
 
-                <div className="flex items-center gap-3">
-                    <button
-                        type="submit"
-                        disabled={!estaCuadrado || guardando}
-                        className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${
-                            estaCuadrado && !guardando
-                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm hover:shadow'
-                                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                        }`}
-                    >
-                        {guardando ? 'Guardando Asiento...' : 'Guardar Asiento Contable'}
-                    </button>
+            <div
+                aria-live="polite"
+                className={`flex flex-wrap items-center gap-4 p-4 rounded-xl border ${
+                    estado.ok ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
+                }`}
+            >
+                <span
+                    aria-hidden="true"
+                    className={`h-8 w-8 rounded-full flex items-center justify-center text-white font-bold ${estado.ok ? 'bg-emerald-700' : 'bg-amber-700'}`}
+                >
+                    {estado.ok ? '✓' : '!'}
+                </span>
+                <div className="flex-1 min-w-60">
+                    <p className="text-sm font-semibold text-slate-900">{estado.titulo}</p>
+                    <p className="text-sm text-slate-700">{estado.texto}</p>
                 </div>
+                <button
+                    type="submit"
+                    disabled={!estado.ok || guardando}
+                    className={`h-11 px-5 rounded-lg text-sm font-semibold ${
+                        estado.ok && !guardando
+                            ? 'bg-blue-700 hover:bg-blue-800 text-white'
+                            : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                    }`}
+                >
+                    {guardando ? 'Guardando…' : 'Guardar asiento'}
+                </button>
             </div>
         </form>
     );

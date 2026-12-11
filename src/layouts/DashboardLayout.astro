@@ -66,6 +66,30 @@ for (const coreMenu of coreAccountingMenus) {
 }
 menus.sort((a, b) => (a.orden || 0) - (b.orden || 0));
 
+// Agrupar el menú por etapa del ciclo contable; rutas desconocidas caen en "Otros"
+const grupoDe = (ruta: string) => {
+  if (ruta === '/dashboard') return '';
+  if (ruta.startsWith('/contabilidad/diario') || ruta.startsWith('/inventario')) return '1 · Registrar';
+  if (ruta.startsWith('/reportes/mayor') || ruta.startsWith('/plan-cuentas')) return '2 · Consultar';
+  if (ruta.startsWith('/reportes')) return '3 · Reportes';
+  if (ruta.startsWith('/contabilidad/cierre')) return '4 · Cerrar periodo';
+  if (ruta.startsWith('/empresas') || ruta.startsWith('/configuracion')) return 'Ajustes';
+  return 'Otros';
+};
+const ordenGrupos = ['', '1 · Registrar', '2 · Consultar', '3 · Reportes', '4 · Cerrar periodo', 'Ajustes', 'Otros'];
+const grupos = ordenGrupos
+  .map((nombre) => ({ nombre, items: menus.filter((m) => grupoDe(m.ruta) === nombre) }))
+  .filter((g) => g.items.length > 0);
+const esActivo = (ruta: string) => currentPath === ruta || (ruta !== '/dashboard' && currentPath.startsWith(ruta));
+
+// Atajos de "Nuevo registro" solo hacia rutas que el rol puede ver
+const rutasPermitidas = new Set(menus.map((m) => m.ruta));
+const nuevos = [
+  { ruta: '/contabilidad/diario', href: '/contabilidad/diario#nuevo-asiento', titulo: 'Asiento contable', modulo: 'Diario' },
+  { ruta: '/inventario/kardex', href: '/inventario/kardex?nuevo=1', titulo: 'Entrada o salida de inventario', modulo: 'Kárdex' },
+  { ruta: '/plan-cuentas', href: '/plan-cuentas', titulo: 'Cuenta contable', modulo: 'Plan' },
+].filter((n) => rutasPermitidas.has(n.ruta));
+
 // Estilos de badge según rol
 const roleBadgeColors: Record<string, string> = {
   Administrador: 'bg-purple-100 text-purple-700 border-purple-200',
@@ -76,121 +100,96 @@ const badgeClass = roleBadgeColors[rolNombre || ''] || 'bg-slate-100 text-slate-
 ---
 
 <BaseLayout title={`${title} - ContaSys`}>
-  <div class="min-h-screen flex bg-slate-100/60 text-slate-900">
-    <!-- SIDEBAR DE ESCRITORIO -->
-    <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-slate-900 text-slate-300 border-r border-slate-800 shrink-0 select-none">
-      <!-- Logo y Brand -->
-      <div class="h-16 flex items-center gap-3 px-6 border-b border-slate-800/80">
-        <div class="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-lg shadow-md shadow-blue-500/20">
-          C
-        </div>
-        <div>
-          <span class="text-base font-bold text-white tracking-tight">ContaSys</span>
-          <span class="block text-[10px] text-slate-400 font-medium uppercase tracking-wider">Sistema Contable</span>
+  <div class="min-h-screen flex flex-col lg:flex-row bg-slate-100/60 text-slate-900">
+    <!-- MENÚ LATERAL: en móvil se pliega dentro de un <details> -->
+    <aside class="lg:w-64 lg:min-h-screen bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 flex flex-col">
+      <div class="h-16 flex items-center gap-3 px-5 border-b border-slate-200">
+        <div class="h-9 w-9 rounded-lg bg-blue-700 flex items-center justify-center text-white font-bold text-lg">C</div>
+        <div class="flex-1">
+          <span class="text-base font-bold text-slate-900 tracking-tight">ContaSys</span>
+          <span class="block text-xs text-slate-500">Sistema contable</span>
         </div>
       </div>
 
-      <!-- Navegación Dinámica -->
-      <nav class="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
-        <div class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Navegación
-        </div>
-        {menus.map((item) => {
-          const isActive = currentPath === item.ruta || (item.ruta !== '/dashboard' && currentPath.startsWith(item.ruta));
-          return (
-            <a
-              href={item.ruta}
-              class={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition duration-150 ${
-                isActive
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30 font-semibold'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-              }`}
-            >
-              <Icon name={item.icono} class="w-5 h-5 shrink-0" />
-              <span>{item.titulo}</span>
-            </a>
-          );
-        })}
-      </nav>
+      <details class="group flex-1 flex flex-col lg:[&>summary]:hidden" open data-menu>
+        <summary class="lg:hidden cursor-pointer list-none px-5 py-3 text-sm font-semibold text-slate-700 flex items-center justify-between">
+          Menú
+          <svg class="w-4 h-4 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <nav aria-label="Menú principal" class="px-3 pb-4 lg:py-4 overflow-y-auto">
+          {grupos.map((g) => (
+            <div class="mb-2">
+              {g.nombre && (
+                <div class="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.nombre}</div>
+              )}
+              {g.items.map((item) => (
+                <a
+                  href={item.ruta}
+                  aria-current={esActivo(item.ruta) ? 'page' : undefined}
+                  class={`flex items-center gap-3 px-3 min-h-10 rounded-lg text-sm transition ${
+                    esActivo(item.ruta)
+                      ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon name={item.icono} class="w-[18px] h-[18px] shrink-0" />
+                  <span>{item.titulo}</span>
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </details>
 
       <!-- Perfil y Logout -->
-      <div class="p-4 border-t border-slate-800/80 bg-slate-950/40">
+      <div class="hidden lg:block p-4 border-t border-slate-200">
         <div class="flex items-center gap-3 mb-3">
-          <div class="h-10 w-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-white text-sm">
+          <div class="h-9 w-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-semibold text-sm">
             {perfil?.full_name ? perfil.full_name.charAt(0).toUpperCase() : 'U'}
           </div>
           <div class="overflow-hidden">
-            <p class="text-xs font-semibold text-white truncate">{perfil?.full_name || 'Usuario'}</p>
-            <div class="mt-0.5">
-              <span class={`inline-block px-2 py-0.5 text-[10px] font-bold rounded-md border ${badgeClass}`}>
-                {rolNombre || 'Sin Rol'}
-              </span>
-            </div>
+            <p class="text-sm font-semibold text-slate-900 truncate">{perfil?.full_name || 'Usuario'}</p>
+            <span class={`inline-block mt-0.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border ${badgeClass}`}>{rolNombre || 'Sin rol'}</span>
           </div>
         </div>
-
         <a
           href="/api/auth/logout"
-          class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 border border-slate-800 hover:border-rose-900/40 transition"
+          class="w-full flex items-center justify-center gap-2 px-3 min-h-9 rounded-lg text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 transition"
         >
-          <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          Cerrar Sesión
+          Cerrar sesión
         </a>
       </div>
     </aside>
 
     <!-- ÁREA PRINCIPAL -->
-    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-      <!-- HEADER SUPERIOR -->
-      <header class="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between shrink-0 shadow-2xs">
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0">
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">{title}</h1>
+
         <div class="flex items-center gap-3">
-          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">{title}</h1>
-        </div>
-
-        <div class="flex items-center gap-4">
-          <!-- Etiqueta de Rol en Cabecera -->
-          <div class="hidden sm:flex items-center gap-2">
-            <span class="text-xs text-slate-500">Sesión activa como:</span>
-            <span class={`px-2.5 py-0.5 text-xs font-bold rounded-full border ${badgeClass}`}>
-              {rolNombre}
-            </span>
-          </div>
-
-          <!-- Botón Logout rápido para móviles -->
-          <a
-            href="/api/auth/logout"
-            title="Cerrar Sesión"
-            class="lg:hidden p-2 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition"
-          >
-            <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
+          {nuevos.length > 0 && (
+            <details class="relative" data-nuevo>
+              <summary class="list-none cursor-pointer inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                Nuevo registro
+              </summary>
+              <div class="absolute right-0 mt-2 w-72 z-40 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5">
+                {nuevos.map((n) => (
+                  <a href={n.href} class="flex items-center gap-2 px-3 min-h-10 rounded-lg text-sm text-slate-700 hover:bg-slate-100">
+                    {n.titulo}
+                    <span class="ml-auto text-xs text-slate-500">{n.modulo}</span>
+                  </a>
+                ))}
+              </div>
+            </details>
+          )}
+          <a href="/api/auth/logout" title="Cerrar sesión" aria-label="Cerrar sesión" class="lg:hidden p-2 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-slate-100">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
           </a>
         </div>
       </header>
 
-      <!-- BARRA DE NAVEGACIÓN MÓVIL (TABS INFERIORES / HORIZONTAL) -->
-      <div class="lg:hidden bg-slate-900 px-2 py-2 flex items-center justify-around overflow-x-auto border-b border-slate-800">
-        {menus.map((item) => {
-          const isActive = currentPath === item.ruta;
-          return (
-            <a
-              href={item.ruta}
-              class={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg text-xs ${
-                isActive ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Icon name={item.icono} class="w-4 h-4" />
-              <span class="text-[10px]">{item.titulo}</span>
-            </a>
-          );
-        })}
-      </div>
-
-      <!-- CONTENIDO DE LA PÁGINA -->
-      <main class="flex-1 p-4 sm:p-8 overflow-y-auto">
+      <main class="flex-1 p-4 sm:p-8">
         <div class="max-w-6xl mx-auto">
           <slot />
         </div>
@@ -198,3 +197,14 @@ const badgeClass = roleBadgeColors[rolNombre || ''] || 'bg-slate-100 text-slate-
     </div>
   </div>
 </BaseLayout>
+
+<script>
+  // En móvil el menú empieza plegado; cerrar "Nuevo registro" al hacer clic fuera
+  if (window.matchMedia('(max-width: 1023px)').matches) {
+    document.querySelector('[data-menu]')?.removeAttribute('open');
+  }
+  document.addEventListener('click', (e) => {
+    const nuevo = document.querySelector('[data-nuevo]');
+    if (nuevo && !nuevo.contains(e.target as Node)) nuevo.removeAttribute('open');
+  });
+</script>

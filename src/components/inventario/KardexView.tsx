@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
+import { calcularPromedioPonderado } from '../../../server/src/services/kardexCalculator.ts';
 
 export interface Producto {
     id: string;
@@ -65,6 +66,11 @@ export default function KardexView({
         }
     };
 
+    // "Nuevo registro" llega con ?nuevo=1 para abrir el formulario directo
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).has('nuevo')) setModalAbierto(true);
+    }, []);
+
     useEffect(() => {
         cargarMovimientos();
     }, [productoSeleccionado, periodo]);
@@ -106,6 +112,24 @@ export default function KardexView({
     };
 
     const ultSaldo = movimientos[movimientos.length - 1];
+
+    // Vista previa con el mismo cálculo que usa el servidor
+    const previa = (() => {
+        const cantidad = parseFloat(cantOp);
+        if (!cantidad) return null;
+        try {
+            return calcularPromedioPonderado(
+                {
+                    cantidad: Number(ultSaldo?.saldo_cantidad) || 0,
+                    costoUnitario: Number(ultSaldo?.saldo_costo_unitario) || 0,
+                    costoTotal: Number(ultSaldo?.saldo_costo_total) || 0,
+                },
+                { tipo: tipoOp, cantidad, costoUnitarioCompra: parseFloat(costoUnitOp) || 0 } as any
+            );
+        } catch (e: any) {
+            return { error: e.message as string };
+        }
+    })();
 
     return (
         <div className="space-y-6">
@@ -353,6 +377,25 @@ export default function KardexView({
                                 </div>
                             </div>
 
+                            <div aria-live="polite" className="rounded-lg border border-slate-200 p-3 space-y-2">
+                                <p className="font-semibold text-slate-700 text-sm">Así quedará el saldo</p>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="rounded-lg bg-slate-50 p-2.5">
+                                        <p className="text-slate-500">Hoy</p>
+                                        <p className="text-base font-bold text-slate-900">{Number(ultSaldo?.saldo_cantidad) || 0} u</p>
+                                        <p className="text-slate-600">a ${(Number(ultSaldo?.saldo_costo_unitario) || 0).toFixed(2)} c/u</p>
+                                    </div>
+                                    <div className={`rounded-lg p-2.5 ${previa && !('error' in previa) ? 'bg-blue-50 ring-2 ring-blue-700' : 'bg-slate-50'}`}>
+                                        <p className="text-slate-500">Después</p>
+                                        <p className="text-base font-bold text-slate-900">{previa && !('error' in previa) ? previa.saldoCantidad : '—'} u</p>
+                                        <p className="text-slate-600">a ${previa && !('error' in previa) ? previa.saldoCostoUnitario.toFixed(2) : '—'} c/u</p>
+                                    </div>
+                                </div>
+                                {previa && 'error' in previa && (
+                                    <p role="alert" className="text-rose-700 font-semibold">{previa.error}</p>
+                                )}
+                            </div>
+
                             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                                 <button
                                     type="button"
@@ -363,8 +406,8 @@ export default function KardexView({
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={guardando}
-                                    className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all"
+                                    disabled={guardando || !!(previa && 'error' in previa)}
+                                    className="px-5 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all"
                                 >
                                     {guardando ? 'Calculando y Guardando...' : 'Confirmar Movimiento'}
                                 </button>

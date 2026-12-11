@@ -3,141 +3,164 @@ import DashboardLayout from '../../layouts/DashboardLayout.astro';
 import Icon from '../../components/ui/Icon.astro';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 
-const { perfil, rolNombre } = Astro.locals;
 const supabase = createSupabaseServerClient(Astro.request, Astro.cookies);
 
-// Consultar métricas del sistema
-const [
-  { count: empresasCount },
-  { count: cuentasCount },
-  { count: menusCount }
-] = await Promise.all([
-  supabase.from('empresas').select('*', { count: 'exact', head: true }),
-  supabase.from('plan_cuentas').select('*', { count: 'exact', head: true }),
-  supabase.from('menus').select('*', { count: 'exact', head: true }).eq('activo', true)
-]);
+// Empresa activa: misma regla que Libro Diario y Kárdex
+const { data: empresas } = await supabase
+  .from('empresas')
+  .select('id, razon_social')
+  .eq('activo', true)
+  .order('razon_social', { ascending: true });
+const cookieEmpresaId = Astro.cookies.get('contasys_empresa_activa')?.value;
+const empresaId = cookieEmpresaId || empresas?.[0]?.id || null;
+const empresa = empresas?.find((e) => e.id === empresaId);
 
-const rolDescriptions: Record<string, string> = {
-  Administrador: 'Tienes acceso total al sistema contable: administración de empresas, catálogo de cuentas, configuración de menús y asignación de roles.',
-  Contador: 'Puedes registrar y actualizar empresas, gestionar el catálogo de cuentas contables y realizar consultas financieras.',
-  Auxiliar: 'Puedes consultar el plan de cuentas contables y operar dentro de las funciones asignadas para asistencia operativa.'
-};
+let cuentasCount = 0;
+let asientosCount = 0;
+let tieneCierre = false;
+let ultimos: any[] = [];
+
+if (empresaId) {
+  const [cuentas, asientos, cierre, recientes] = await Promise.all([
+    supabase.from('plan_cuentas').select('*', { count: 'exact', head: true }).eq('empresa_id', empresaId),
+    supabase.from('asientos_cabecera').select('*', { count: 'exact', head: true }).eq('empresa_id', empresaId).neq('tipo', 'cierre'),
+    supabase.from('asientos_cabecera').select('*', { count: 'exact', head: true }).eq('empresa_id', empresaId).eq('tipo', 'cierre'),
+    supabase
+      .from('asientos_cabecera')
+      .select('id, numero_asiento, fecha, tipo, concepto_general, detalles:asientos_detalle (debe)')
+      .eq('empresa_id', empresaId)
+      .order('fecha', { ascending: false })
+      .order('numero_asiento', { ascending: false })
+      .limit(5),
+  ]);
+  cuentasCount = cuentas.count || 0;
+  asientosCount = asientos.count || 0;
+  tieneCierre = (cierre.count || 0) > 0;
+  ultimos = recientes.data || [];
+}
+
+// Avance del ciclo contable a partir de datos reales
+const pasos = [
+  { nombre: 'Plan de cuentas', ruta: '/plan-cuentas', listo: cuentasCount > 0, detalle: `${cuentasCount} cuentas` },
+  { nombre: 'Registrar asientos', ruta: '/contabilidad/diario', listo: asientosCount > 0, detalle: `${asientosCount} asientos` },
+  { nombre: 'Revisar reportes', ruta: '/reportes/balance-comprobacion', listo: tieneCierre, detalle: 'Mayor, balance y estados' },
+  { nombre: 'Cierre contable', ruta: '/contabilidad/cierre', listo: tieneCierre, detalle: tieneCierre ? 'Periodo cerrado' : 'Al final del periodo' },
+];
+const actual = pasos.findIndex((p) => !p.listo);
+const siguiente = [
+  { texto: 'Crea o carga el plan de cuentas de la empresa.', boton: 'Ir al plan de cuentas' },
+  { texto: 'Registra los asientos del periodo en el Libro Diario.', boton: 'Ir al Libro Diario' },
+  { texto: 'Revisa el balance de comprobación y los estados financieros.', boton: 'Ver balance' },
+  { texto: 'Cuando el periodo termine, genera el cierre contable.', boton: 'Ir al cierre' },
+][actual];
+
+const dinero = (n: number) => n.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const accesos = [
+  { href: '/contabilidad/diario#nuevo-asiento', icono: 'book-open', tono: 'bg-blue-50 text-blue-700', titulo: 'Registrar un asiento', texto: 'Ventas, compras, pagos. Usa una plantilla y solo pon los valores.' },
+  { href: '/inventario/kardex?nuevo=1', icono: 'layout-dashboard', tono: 'bg-amber-50 text-amber-800', titulo: 'Mover inventario', texto: 'Entrada o salida de mercadería con el costo promedio calculado.' },
+  { href: '/reportes/balance-comprobacion', icono: 'shield-check', tono: 'bg-emerald-50 text-emerald-700', titulo: 'Ver cómo va el periodo', texto: 'Balance de comprobación y estados financieros al día.' },
+];
 ---
 
-<DashboardLayout title="Panel Principal">
-  <!-- Tarjeta de Bienvenida -->
-  <div class="bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 rounded-2xl p-6 sm:p-8 text-white shadow-lg mb-8 relative overflow-hidden">
-    <div class="relative z-10">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold uppercase tracking-wider mb-4">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        Sistema Operativo en Línea
-      </div>
-      <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
-        ¡Bienvenido, {perfil?.full_name}!
-      </h2>
-      <p class="text-blue-100 max-w-2xl text-sm sm:text-base leading-relaxed">
-        {rolDescriptions[rolNombre || ''] || 'Has ingresado al sistema contable ContaSys.'}
-      </p>
-    </div>
-  </div>
-
-  <!-- Tarjetas de Métricas -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
-      <div class="h-14 w-14 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-        <Icon name="building-2" class="w-7 h-7" />
-      </div>
-      <div>
-        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Empresas</p>
-        <p class="text-2xl font-black text-slate-900 mt-1">{empresasCount || 0}</p>
-        <a href="/empresas" class="text-xs font-semibold text-blue-600 hover:text-blue-700 mt-1 inline-block">
-          Gestionar empresas &rarr;
-        </a>
-      </div>
+<DashboardLayout title="Inicio">
+  <div class="space-y-8">
+    <div>
+      <p class="text-sm text-slate-500">{empresa ? empresa.razon_social : 'Sin empresa seleccionada'}</p>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mt-1">¿Qué quieres hacer hoy?</h2>
     </div>
 
-    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
-      <div class="h-14 w-14 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-        <Icon name="book-open" class="w-7 h-7" />
+    {!empresaId ? (
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-6 text-amber-900">
+        <p class="font-semibold">Primero crea o activa una empresa</p>
+        <a href="/empresas" class="inline-flex items-center mt-3 h-10 px-4 rounded-lg bg-amber-700 text-white text-sm font-semibold">Ir a Empresas</a>
       </div>
-      <div>
-        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Plan de Cuentas</p>
-        <p class="text-2xl font-black text-slate-900 mt-1">{cuentasCount || 0}</p>
-        <a href="/plan-cuentas" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 mt-1 inline-block">
-          Ver catálogo PUC &rarr;
-        </a>
-      </div>
-    </div>
+    ) : (
+      <>
+        <section aria-label="Accesos rápidos" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {accesos.map((a) => (
+            <a href={a.href} class="flex flex-col gap-2.5 p-5 bg-white border border-slate-200 rounded-xl hover:border-blue-600 hover:shadow-md transition">
+              <span class={`h-10 w-10 rounded-lg flex items-center justify-center ${a.tono}`}><Icon name={a.icono} class="w-5 h-5" /></span>
+              <strong class="text-base text-slate-900">{a.titulo}</strong>
+              <span class="text-sm text-slate-600 leading-relaxed">{a.texto}</span>
+            </a>
+          ))}
+        </section>
 
-    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center gap-5">
-      <div class="h-14 w-14 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-        <Icon name="menu" class="w-7 h-7" />
-      </div>
-      <div>
-        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Módulos Activos</p>
-        <p class="text-2xl font-black text-slate-900 mt-1">{menusCount || 0}</p>
-        {rolNombre === 'Administrador' ? (
-          <a href="/configuracion/menus" class="text-xs font-semibold text-purple-600 hover:text-purple-700 mt-1 inline-block">
-            Administrar menús &rarr;
-          </a>
-        ) : (
-          <span class="text-xs text-slate-400 mt-1 inline-block">Menú dinámico filtrado</span>
-        )}
-      </div>
-    </div>
-  </div>
-
-  <!-- Accesos Directos según Rol -->
-  <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-    <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-      <Icon name="shield-check" class="w-5 h-5 text-blue-600" />
-      Acciones Rápidas Disponibles para tu Rol ({rolNombre})
-    </h3>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <a
-        href="/empresas"
-        class="p-4 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/30 transition group flex flex-col justify-between"
-      >
-        <div>
-          <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-blue-600 mb-1">
-            <Icon name="building-2" class="w-4 h-4 text-slate-500 group-hover:text-blue-600" />
-            Catálogo de Empresas
+        <section aria-labelledby="ciclo" class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="ciclo" class="text-base font-semibold text-slate-900">Tu avance en el ciclo contable</h3>
+            <span class="text-sm text-slate-500">Cada paso se apoya en el anterior</span>
           </div>
-          <p class="text-xs text-slate-500">Registrar, editar y consultar empresas activas para gestión contable.</p>
-        </div>
-        <span class="text-xs font-bold text-blue-600 mt-3 inline-block">Acceder &rarr;</span>
-      </a>
-
-      <a
-        href="/plan-cuentas"
-        class="p-4 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/30 transition group flex flex-col justify-between"
-      >
-        <div>
-          <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-emerald-600 mb-1">
-            <Icon name="book-open" class="w-4 h-4 text-slate-500 group-hover:text-emerald-600" />
-            Plan Único de Cuentas (PUC)
-          </div>
-          <p class="text-xs text-slate-500">Administrar el árbol jerárquico de cuentas: Activo, Pasivo, Patrimonio e Ingresos.</p>
-        </div>
-        <span class="text-xs font-bold text-emerald-600 mt-3 inline-block">Acceder &rarr;</span>
-      </a>
-
-      {rolNombre === 'Administrador' && (
-        <a
-          href="/configuracion/menus"
-          class="p-4 rounded-xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/30 transition group flex flex-col justify-between"
-        >
-          <div>
-            <div class="flex items-center gap-2 text-slate-900 font-bold group-hover:text-purple-600 mb-1">
-              <Icon name="menu" class="w-4 h-4 text-slate-500 group-hover:text-purple-600" />
-              Gestión Dinámica de Menú
+          <ol class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {pasos.map((p, i) => {
+              const estado = p.listo ? 'listo' : i === actual ? 'actual' : 'pendiente';
+              return (
+                <li>
+                  <a
+                    href={p.ruta}
+                    aria-current={estado === 'actual' ? 'step' : undefined}
+                    class={`flex flex-col gap-1.5 p-3.5 rounded-lg h-full ${
+                      estado === 'listo' ? 'bg-emerald-50 border border-emerald-200'
+                      : estado === 'actual' ? 'bg-blue-50 border-2 border-blue-700'
+                      : 'bg-white border border-slate-200'
+                    }`}
+                  >
+                    <span class={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                      estado === 'listo' ? 'bg-emerald-700 text-white'
+                      : estado === 'actual' ? 'bg-blue-700 text-white'
+                      : 'border border-slate-400 text-slate-600'
+                    }`}>{estado === 'listo' ? '✓' : i + 1}</span>
+                    <strong class="text-sm font-semibold text-slate-900">{p.nombre}</strong>
+                    <span class="text-xs text-slate-600">{estado === 'listo' ? 'Listo' : estado === 'actual' ? 'En curso' : 'Pendiente'} · {p.detalle}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
+          {siguiente && (
+            <div class="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-slate-50">
+              <span class="text-sm flex-1 min-w-60">Siguiente paso: <strong>{siguiente.texto}</strong></span>
+              <a href={pasos[actual].ruta} class="inline-flex items-center h-10 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">{siguiente.boton}</a>
             </div>
-            <p class="text-xs text-slate-500">Crear, actualizar y asignar permisos de rutas y roles a la barra de navegación.</p>
+          )}
+        </section>
+
+        <section aria-labelledby="recientes" class="space-y-3">
+          <div class="flex items-baseline justify-between">
+            <h3 id="recientes" class="text-base font-semibold text-slate-900">Últimos asientos</h3>
+            <a href="/contabilidad/diario" class="text-sm font-medium text-blue-700 hover:text-blue-900">Ver todo el Diario</a>
           </div>
-          <span class="text-xs font-bold text-purple-600 mt-3 inline-block">Acceder &rarr;</span>
-        </a>
-      )}
-    </div>
+          <div class="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            {ultimos.length === 0 ? (
+              <p class="p-6 text-sm text-slate-500">Aún no hay asientos. <a href="/contabilidad/diario#nuevo-asiento" class="font-semibold text-blue-700">Registra el primero</a>.</p>
+            ) : (
+              <table class="w-full min-w-[640px] text-sm text-left">
+                <thead class="bg-slate-50 text-xs text-slate-600">
+                  <tr>
+                    <th scope="col" class="py-3 px-4 font-semibold">N.º</th>
+                    <th scope="col" class="py-3 px-4 font-semibold">Fecha</th>
+                    <th scope="col" class="py-3 px-4 font-semibold">Concepto</th>
+                    <th scope="col" class="py-3 px-4 font-semibold">Tipo</th>
+                    <th scope="col" class="py-3 px-4 font-semibold text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  {ultimos.map((a) => (
+                    <tr class="hover:bg-slate-50">
+                      <th scope="row" class="py-3 px-4 font-medium">{a.numero_asiento}</th>
+                      <td class="py-3 px-4 text-slate-600">{a.fecha}</td>
+                      <td class="py-3 px-4">{a.concepto_general}</td>
+                      <td class="py-3 px-4"><span class="text-xs font-semibold capitalize px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{a.tipo}</span></td>
+                      <td class="py-3 px-4 text-right tabular-nums">$ {dinero((a.detalles || []).reduce((s: number, d: any) => s + (Number(d.debe) || 0), 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      </>
+    )}
   </div>
 </DashboardLayout>
