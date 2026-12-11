@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
+import { authHeaders, API_BASE_URL, mensajeDeError } from '../../lib/supabase/client';
 
 export interface CuentaOption {
     id: string;
@@ -143,7 +143,7 @@ export default function LibroDiarioForm({
             })));
             setNotaIa(`Revisa la sugerencia antes de guardar.${nota ? ' ' + nota : ''}`);
         } catch (err: any) {
-            setMensaje({ tipo: 'error', texto: err.message });
+            setMensaje({ tipo: 'error', texto: mensajeDeError(err) });
         } finally {
             setPensando(false);
         }
@@ -245,7 +245,7 @@ export default function LibroDiarioForm({
 
             if (onAsientoGuardado) onAsientoGuardado();
         } catch (err: any) {
-            setMensaje({ tipo: 'error', texto: err.message });
+            setMensaje({ tipo: 'error', texto: mensajeDeError(err) });
         } finally {
             setGuardando(false);
         }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { authHeaders, API_BASE_URL } from '../../lib/supabase/client';
+import { authHeaders, API_BASE_URL, mensajeDeError } from '../../lib/supabase/client';
 import { calcularPromedioPonderado } from '../../../server/src/services/kardexCalculator.ts';
 
 export interface Producto {
@@ -105,7 +105,7 @@ export default function KardexView({
             setComprobanteOp('');
             await cargarMovimientos();
         } catch (err: any) {
-            setErrorMsg(err.message);
+            setErrorMsg(mensajeDeError(err));
         } finally {
             setGuardando(false);
         }

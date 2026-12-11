@@ -14,3 +14,9 @@ export const authHeaders = async (): Promise<Record<string, string>> => {
   const { data } = await getSupabaseBrowserClient().auth.getSession();
   return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
 };
+
+// fetch lanza TypeError cuando el API no responde (servidor apagado o sin red)
+export const mensajeDeError = (err: any): string =>
+  err instanceof TypeError && /fetch|load failed/i.test(err.message)
+    ? 'No se pudo conectar con el servidor de ContaSys (API en el puerto 3001). Verifica que esté encendido con "npm run start:server".'
+    : err?.message || 'Ocurrió un error inesperado.';
